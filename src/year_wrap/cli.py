@@ -153,11 +153,11 @@ def main(argv: list[str] | None = None) -> int:
             guard.install()
         if arguments.command == "schema":
             return _schema(arguments)
-        if arguments.command == "github":
+        if arguments.command == "github-profile":
             return _github(arguments, downloaded)
-        if arguments.command == "page":
+        if arguments.command == "linkedin-page":
             return _page(arguments, downloaded)
-        if arguments.command == "repository":
+        if arguments.command == "github-repository":
             return _repository(arguments, downloaded)
         return _render(arguments, downloaded)
     except SystemExit as stop:
@@ -192,8 +192,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
 
     render = commands.add_parser(
-        "render",
-        aliases=["linkedin"],
+        "linkedin-profile",
         description=(
             "Write one animation in three screens to the output directory, named after "
             "the platform, the name on the card, the year and the theme "
@@ -332,7 +331,7 @@ def _parser() -> argparse.ArgumentParser:
     render.epilog = "Blocks: " + ", ".join(BLOCKS) + ". Locales: " + ", ".join(LOCALES) + "."
 
     github = commands.add_parser(
-        "github",
+        "github-profile",
         description=(
             "Write one animation in three screens to the output directory, named after "
             "the platform, the name on the card, the year and the theme "
@@ -424,7 +423,7 @@ def _parser() -> argparse.ArgumentParser:
     github.epilog = "Blocks: " + ", ".join(GITHUB_BLOCKS) + ". Locales: " + ", ".join(LOCALES) + "."
 
     repository = commands.add_parser(
-        "repository",
+        "github-repository",
         description=(
             "Write one animation in three screens to the output directory, named after "
             "the platform, the name on the card, the year and the theme "
@@ -517,7 +516,7 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     page = commands.add_parser(
-        "page",
+        "linkedin-page",
         description=(
             "Write one animation in three screens to the output directory, named after "
             "the platform, the name on the card, the year and the theme "

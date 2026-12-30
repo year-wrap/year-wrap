@@ -152,8 +152,8 @@ def test_skill_script_emits_what_the_cli_emits(tmp_path: Path) -> None:
     fixture = make_fixtures.FIXTURES / "standard.xlsx"
     out = tmp_path / "out"
     for arguments in (
-        ["render", str(fixture), str(out), "--force", "--summary"],
-        ["render", str(tmp_path / "missing.xlsx"), str(out)],
+        ["linkedin-profile", str(fixture), str(out), "--force", "--summary"],
+        ["linkedin-profile", str(tmp_path / "missing.xlsx"), str(out)],
         ["schema", str(fixture)],
     ):
         results = [

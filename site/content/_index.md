@@ -23,10 +23,10 @@ up over the year, then the details.
 
 | Card | What it shows | Command |
 | --- | --- | --- |
-| GitHub, you | Contributions, commits, pull requests, reviews, languages and top public repositories | `year-wrap github` |
-| GitHub, a repository | Commits, pull requests merged, issues closed, releases, stars and contributors | `year-wrap repository` |
-| LinkedIn, you | Impressions, followers, engagements and top posts from your creator analytics export | `year-wrap linkedin` |
-| LinkedIn, a page | Impressions, reactions, comments, reposts and clicks from a page's content export | `year-wrap page` |
+| GitHub, you | Contributions, commits, pull requests, reviews, languages and top public repositories | `year-wrap github-profile` |
+| GitHub, a repository | Commits, pull requests merged, issues closed, releases, stars and contributors | `year-wrap github-repository` |
+| LinkedIn, you | Impressions, followers, engagements and top posts from your creator analytics export | `year-wrap linkedin-profile` |
+| LinkedIn, a page | Impressions, reactions, comments, reposts and clicks from a page's content export | `year-wrap linkedin-page` |
 
 ![The three screens of a LinkedIn card: impressions counting up, a cumulative curve with followers and engagements, then charts and top posts by date.](img/linkedin-light.png)
 
@@ -49,7 +49,7 @@ up over the year, then the details.
 
 ```sh
 pip install year-wrap
-year-wrap github github-2026.json --theme dark
+year-wrap github-profile github-2026.json --theme dark
 ```
 
 The [README][readme] has the exact steps for each source, every option, and an

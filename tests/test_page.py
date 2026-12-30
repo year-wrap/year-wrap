@@ -152,7 +152,7 @@ def test_cli_writes_the_card(
     export: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "out"
-    assert run("page", export, out, "--name", "Sample Page", "--summary") == cli.EXIT_OK
+    assert run("linkedin-page", export, out, "--name", "Sample Page", "--summary") == cli.EXIT_OK
     data = (out / "linkedin-sample-page-2026-dark.gif").read_bytes()
     assert data[:6] == b"GIF89a"
     assert len(data) <= MAX_GIF_BYTES

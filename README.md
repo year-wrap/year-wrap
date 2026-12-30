@@ -5,10 +5,10 @@ one file that you obtained yourself and writes one looping GIF, 1080x1350.
 
 | Source | File you provide | Command | Steps |
 | --- | --- | --- | --- |
-| GitHub, you | JSON, saved with one `gh` command | `year-wrap github` | [GitHub](#github) |
-| GitHub, one repository | JSON, saved with two `gh` commands | `year-wrap repository` | [GitHub repository](#github-repository) |
-| LinkedIn | XLSX, from the "Export" button of your analytics | `year-wrap linkedin` | [LinkedIn](#linkedin) |
-| LinkedIn, a page | XLSX, from the "Export" button of the page's content analytics | `year-wrap page` | [LinkedIn page](#linkedin-page) |
+| GitHub, you | JSON, saved with one `gh` command | `year-wrap github-profile` | [GitHub](#github) |
+| GitHub, one repository | JSON, saved with two `gh` commands | `year-wrap github-repository` | [GitHub repository](#github-repository) |
+| LinkedIn | XLSX, from the "Export" button of your analytics | `year-wrap linkedin-profile` | [LinkedIn](#linkedin) |
+| LinkedIn, a page | XLSX, from the "Export" button of the page's content analytics | `year-wrap linkedin-page` | [LinkedIn page](#linkedin-page) |
 
 The tool logs in to nothing, posts nothing and uses no AI. It makes no network
 request, with one exception that you choose: a [photo given as a
@@ -153,7 +153,7 @@ repositories. Keep it out of public places; git does not ignore it for you.
 ### Step 3: Make the card
 
 ```sh
-year-wrap github github-2026.json
+year-wrap github-profile github-2026.json
 ```
 
 This writes `output/github-<your name>-2026-dark.gif` and prints its path. Your
@@ -170,7 +170,7 @@ gh api user --jq .avatar_url
 Then pass it with any other [options](#options):
 
 ```sh
-year-wrap github github-2026.json --force --theme light \
+year-wrap github-profile github-2026.json --force --theme light \
   --photo "https://avatars.githubusercontent.com/u/<your id>?v=4" \
   --topic Python --topic Security
 ```
@@ -333,7 +333,7 @@ GitHub lets contributors be counted.
 ### Step 5: Make the card
 
 ```sh
-year-wrap repository repository-2026.json
+year-wrap github-repository repository-2026.json
 ```
 
 This writes `output/github-<owner>-<name>-2026-dark.gif`. The name and the
@@ -342,7 +342,7 @@ pass it:
 
 ```sh
 gh api repos/OWNER/NAME --jq .owner.avatar_url
-year-wrap repository repository-2026.json --force --photo "<that address>"
+year-wrap github-repository repository-2026.json --force --photo "<that address>"
 ```
 
 The period ends on the day of the last commit (or of a later star, fork or release
@@ -411,18 +411,18 @@ you rename the file, pass `--name` instead.
 ### Step 3: Make the card
 
 ```sh
-year-wrap linkedin "path/to/AggregateAnalytics_Jane Doe_2026-01-01_2026-12-29.xlsx"
+year-wrap linkedin-profile "path/to/AggregateAnalytics_Jane Doe_2026-01-01_2026-12-29.xlsx"
 ```
 
-This writes `output/linkedin-<your name>-2026-dark.gif` and prints its path. `year-wrap
-render` is the same command.
+This writes `output/linkedin-<your name>-2026-dark.gif` and prints its
+path.
 
 ### Step 4: Adjust it (optional)
 
 The export holds no photo, headline or topics, so you type them:
 
 ```sh
-year-wrap linkedin "path/to/AggregateAnalytics_Jane Doe_2026-01-01_2026-12-29.xlsx" \
+year-wrap linkedin-profile "path/to/AggregateAnalytics_Jane Doe_2026-01-01_2026-12-29.xlsx" \
   --force --theme light --photo path/to/photo.jpg \
   --description "Staff engineer and open source maintainer" \
   --topic Python --topic Security
@@ -490,7 +490,7 @@ in Excel, Numbers or LibreOffice and save it as `.xlsx`. Change nothing else.
 The export does not hold the name of the page, so pass it:
 
 ```sh
-year-wrap page page-content.xlsx --name "Your Page" \
+year-wrap linkedin-page page-content.xlsx --name "Your Page" \
   --description "What the page is about" --photo logo.png
 ```
 
@@ -523,8 +523,8 @@ This writes `output/linkedin-<page name>-2026-dark.gif`. The screens show:
 ## Options
 
 Every source takes these, except that a repository card has no `--topic`. For
-the full list, run `year-wrap github --help`, `year-wrap repository --help` or
-`year-wrap linkedin --help`.
+the full list, run a command with `--help`, for example
+`year-wrap github-profile --help`.
 
 | Option | Effect |
 | --- | --- |
@@ -542,13 +542,13 @@ the full list, run `year-wrap github --help`, `year-wrap repository --help` or
 
 Keep the files you draw from in `input/`: the exports from LinkedIn and the JSON
 files saved from GitHub. Git ignores that directory, so they cannot be committed
-by accident. The commands take a path, so `year-wrap github
+by accident. The commands take a path, so `year-wrap github-profile
 input/github-2026.json` works as it stands.
 
 ### Output files
 
 The files go to `output/`, or to a directory you name after the input file:
-`year-wrap github github-2026.json cards`. They are named
+`year-wrap github-profile github-2026.json cards`. They are named
 `<source>-<year>-<theme>.gif`, with `.json` for the summary. The year is the one
 the period ends in. The names never include yours. Existing files are not
 overwritten without `--force`.
@@ -646,12 +646,12 @@ A test fails if the declared list differs from this one.
 **Turn the network off yourself.** Then the result does not depend on this
 project's tests at all:
 
-- Linux: `unshare -r -n year-wrap github github-2026.json`
-- macOS: `sandbox-exec -n no-network year-wrap github github-2026.json`
+- Linux: `unshare -r -n year-wrap github-profile github-2026.json`
+- macOS: `sandbox-exec -n no-network year-wrap github-profile github-2026.json`
 - Any system: disconnect from the network, or run in a container started with
   `--network none`
 
-The same works for `year-wrap linkedin`. The tool needs no network. The
+The same works for `year-wrap linkedin-profile`. The tool needs no network. The
 exception is a photo given as a URL, which then fails to download: pass the
 photo as a file instead.
 

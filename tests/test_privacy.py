@@ -230,7 +230,7 @@ def test_sockets_are_blocked_between_the_download_and_the_export() -> None:
         "    raise InputError('stop here')\n"
         "fetch.download = download\n"
         "reader.read = read\n"
-        "cli.main(['render', 'export.xlsx', sys.argv[1], '--photo', 'https://images.example/p.jpg'])\n"
+        "cli.main(['linkedin-profile', 'export.xlsx', sys.argv[1], '--photo', 'https://images.example/p.jpg'])\n"
     )
     done = subprocess.run(
         [sys.executable, "-c", code, "unused-output-directory"],
@@ -253,7 +253,7 @@ def test_networking_code_is_loaded_only_for_a_photo_url(standard: Path, tmp_path
         "print(status, 'year_wrap.fetch' in sys.modules, 'urllib.request' in sys.modules)\n"
     )
     done = subprocess.run(
-        [sys.executable, "-c", code, "render", str(standard), str(tmp_path / "out")],
+        [sys.executable, "-c", code, "linkedin-profile", str(standard), str(tmp_path / "out")],
         capture_output=True,
         check=False,
         text=True,
@@ -358,9 +358,9 @@ def test_writes_stay_in_the_output_directory(
     home, temp = watched
     out = tmp_path / "out"
     given = [*arguments, "--photo", str(photo_path), "--description", "Maintainer of things"]
-    assert cli.main(["render", str(standard), str(out), *given]) == 0
+    assert cli.main(["linkedin-profile", str(standard), str(out), *given]) == 0
     assert cli.main(["schema", str(standard)]) == 0
-    assert cli.main(["render", str(tmp_path / "missing.xlsx"), str(out), "--force"]) == 1
+    assert cli.main(["linkedin-profile", str(tmp_path / "missing.xlsx"), str(out), "--force"]) == 1
 
     assert _writes
     for event, path in _writes:
@@ -383,14 +383,14 @@ def test_success_paths_print_no_value(
     # The photo carries a marker in its metadata, and the description is one.
     options = ["--demographics", "--summary", "--cpm", "5", "--photo", str(photo_path)]
     options += ["--description", "SENTINEL-DATA-DESCRIPTION"]
-    assert cli.main(["render", str(export), str(out), *options]) == 0
+    assert cli.main(["linkedin-profile", str(export), str(out), *options]) == 0
     assert_quiet(capsys.readouterr())
     # The name, the description and the photo are drawn on the card. None is
     # written as text into any file, and no metadata of the photo is copied.
     for written in out.iterdir():
         assert b"SENTINEL" not in written.read_bytes().upper(), written.name
     narrowed = ["--from", "1987-03-05", "--to", "1987-03-20", "--force", "--demographics"]
-    assert cli.main(["render", str(export), str(out), *narrowed]) == 0
+    assert cli.main(["linkedin-profile", str(export), str(out), *narrowed]) == 0
     captured = capsys.readouterr()
     assert "skipped: reached" in captured.out
     assert_quiet(captured)
@@ -401,7 +401,7 @@ def test_total_mismatch_warning_prints_no_value(
 ) -> None:
     # Marking the cells breaks the stated total, so the warning path runs.
     export = save_named(sentinel_grids(), save_grids)
-    assert cli.main(["render", str(export), str(tmp_path / "out")]) == 0
+    assert cli.main(["linkedin-profile", str(export), str(tmp_path / "out")]) == 0
     captured = capsys.readouterr()
     assert captured.err.startswith("warning: the impressions total")
     assert_quiet(captured)
@@ -455,7 +455,7 @@ def test_errors_point_and_do_not_quote(
     sheets[sheet][row][column] = value
     export = save_named(sheets, save_grids)
     out = tmp_path / "out"
-    assert cli.main(["render", str(export), str(out)]) == 1
+    assert cli.main(["linkedin-profile", str(export), str(out)]) == 1
     captured = capsys.readouterr()
     assert captured.err == f"error: {message}\n"
     assert_quiet(captured)
@@ -478,7 +478,7 @@ def test_other_failures_print_no_value(
     # Not a workbook at all.
     junk = tmp_path / SENTINEL_FILE
     junk.write_text("SENTINEL-DATA 90417 1987")
-    for command in (["render", str(junk), str(out)], ["schema", str(junk)]):
+    for command in (["linkedin-profile", str(junk), str(out)], ["schema", str(junk)]):
         assert cli.main(command) == 1
         assert_quiet(capsys.readouterr())
 
@@ -486,7 +486,7 @@ def test_other_failures_print_no_value(
     sheets = sentinel_grids()
     del sheets["ENGAGEMENT"]
     export = save_named(sheets, save_grids)
-    assert cli.main(["render", str(export), str(out)]) == 1
+    assert cli.main(["linkedin-profile", str(export), str(out)]) == 1
     assert_quiet(capsys.readouterr())
 
     # Dates that are ambiguous, and days that are missing.
@@ -496,12 +496,12 @@ def test_other_failures_print_no_value(
         [[date(1987, 1, day), 904_170_001, 904_170_002] for day in (1, 2, 5)],
     ):
         export = save_named({"ENGAGEMENT": [header, *rows]}, save_grids)
-        assert cli.main(["render", str(export), str(out)]) == 1
+        assert cli.main(["linkedin-profile", str(export), str(out)]) == 1
         assert_quiet(capsys.readouterr())
 
     # Usage errors that depend on the data.
     export = save_named(sentinel_grids(), save_grids)
-    assert cli.main(["render", str(export), str(out), "--year", "2026"]) == 2
+    assert cli.main(["linkedin-profile", str(export), str(out), "--year", "2026"]) == 2
     assert_quiet(capsys.readouterr())
     assert not out.exists()
 
@@ -510,7 +510,7 @@ def test_other_failures_print_no_value(
         raise ValueError("SENTINEL-DATA 90417 1987")
 
     monkeypatch.setattr(aggregate, "build", explode)
-    assert cli.main(["render", str(export), str(out)]) == 1
+    assert cli.main(["linkedin-profile", str(export), str(out)]) == 1
     captured = capsys.readouterr()
     assert captured.err.startswith("error: internal error (ValueError at test_privacy.py:")
     assert_quiet(captured)

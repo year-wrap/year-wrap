@@ -305,7 +305,7 @@ def test_large_figures_fit(save: Save) -> None:
 
 def test_cli_writes_the_card(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     out = tmp_path / "out"
-    assert run("repository", REPOSITORY, out, "--summary", "--theme", "light") == cli.EXIT_OK
+    assert run("github-repository", REPOSITORY, out, "--summary", "--theme", "light") == cli.EXIT_OK
     stem = "github-example-org-sample-repository-2026-light"
     data = (out / f"{stem}.gif").read_bytes()
     assert data[:6] == b"GIF89a"

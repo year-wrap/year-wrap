@@ -38,10 +38,10 @@ not.
 
 | The user has | Command | Section |
 | --- | --- | --- |
-| The analytics export of their own LinkedIn profile (`.xlsx`) | `render` | Steps and Options, below |
-| The content export of a LinkedIn page they administer | `page` | LinkedIn page |
-| A JSON file of their own GitHub contributions | `github` | GitHub |
-| A JSON file about one GitHub repository | `repository` | GitHub repository |
+| The analytics export of their own LinkedIn profile (`.xlsx`) | `linkedin-profile` | Steps and Options, below |
+| The content export of a LinkedIn page they administer | `linkedin-page` | LinkedIn page |
+| A JSON file of their own GitHub contributions | `github-profile` | GitHub |
+| A JSON file about one GitHub repository | `github-repository` | GitHub repository |
 
 If it is not clear which one they want, ask. The steps below are written for
 the first; the others differ only in the command and its options.
@@ -56,7 +56,7 @@ the first; the others differ only in the command and its options.
    from the export and its file name. Do not rename the export:
 
    ```sh
-   python scripts/run.py render EXPORT [OUTPUT_DIR] [options]
+   python scripts/run.py linkedin-profile EXPORT [OUTPUT_DIR] [options]
    ```
 
 3. Report the status lines and the output paths the tool printed, and nothing
@@ -115,7 +115,7 @@ Blocks: `ad-value`, `best-day`, `daily-average`, `demographics`,
 The same tool makes a card from GitHub contributions:
 
 ```sh
-python scripts/run.py github FILE [OUTPUT_DIR] [options]
+python scripts/run.py github-profile FILE [OUTPUT_DIR] [options]
 ```
 
 `FILE` is a JSON file the user saved with the `gh api graphql` command in the
@@ -130,7 +130,7 @@ with the same meaning as above.
 A card about one repository instead of one person:
 
 ```sh
-python scripts/run.py repository FILE [OUTPUT_DIR] [options]
+python scripts/run.py github-repository FILE [OUTPUT_DIR] [options]
 ```
 
 `FILE` is a JSON file the user saved with the `gh api graphql --paginate`
@@ -146,7 +146,7 @@ other people on the card: pass it only if the user asks for it.
 A card about a LinkedIn page the user administers:
 
 ```sh
-python scripts/run.py page EXPORT [OUTPUT_DIR] [options]
+python scripts/run.py linkedin-page EXPORT [OUTPUT_DIR] [options]
 ```
 
 `EXPORT` is the content export of the page, which the user saved as `.xlsx`

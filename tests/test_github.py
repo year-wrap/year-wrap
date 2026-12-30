@@ -136,7 +136,7 @@ def test_unusable_files_are_pointed_at_not_quoted(
     assert "SENTINEL" not in str(caught.value)
 
     out = tmp_path / "out"
-    assert run("github", path, out) == 1
+    assert run("github-profile", path, out) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.startswith("error: ")
@@ -514,7 +514,7 @@ def test_command_writes_files_named_after_the_source(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "out"
-    assert run("github", GITHUB, out, "--summary", "--theme", "light") == 0
+    assert run("github-profile", GITHUB, out, "--summary", "--theme", "light") == 0
     assert sorted(path.name for path in out.iterdir()) == [
         "github-jane-example-2026-light.gif",
         "github-jane-example-2026-light.json",
@@ -541,9 +541,9 @@ def test_command_writes_files_named_after_the_source(
         assert absent not in text
 
     # A second run for the same year and theme asks for --force.
-    assert run("github", GITHUB, out, "--theme", "light") == 2
+    assert run("github-profile", GITHUB, out, "--theme", "light") == 2
     assert "--force" in capsys.readouterr().err
-    assert run("github", GITHUB, out, "--theme", "light", "--force") == 0
+    assert run("github-profile", GITHUB, out, "--theme", "light", "--force") == 0
 
 
 def test_command_prints_nothing_from_the_file(
@@ -556,7 +556,7 @@ def test_command_prints_nothing_from_the_file(
         for entry in collection(document)[listing]:
             entry["repository"]["nameWithOwner"] = "SENTINEL-DATA/REPOSITORY"
     out = tmp_path / "out"
-    assert run("github", save(document), out, "--summary") == 0
+    assert run("github-profile", save(document), out, "--summary") == 0
     captured = capsys.readouterr()
     # The name on the card and the year, in the name of the output file, are
     # the values a run prints.
@@ -572,12 +572,12 @@ def test_command_prints_nothing_from_the_file(
 @pytest.mark.parametrize(
     "arguments",
     [
-        ["github"],
-        ["github", "FILE", "OUT", "--cpm", "5"],
-        ["github", "FILE", "OUT", "--hide", "impressions"],
-        ["github", "FILE", "OUT", "--locale", "xx"],
-        ["github", "FILE", "OUT", "--theme", "sepia"],
-        ["github", "FILE", "OUT", *["--topic", "Python"] * 7],
+        ["github-profile"],
+        ["github-profile", "FILE", "OUT", "--cpm", "5"],
+        ["github-profile", "FILE", "OUT", "--hide", "impressions"],
+        ["github-profile", "FILE", "OUT", "--locale", "xx"],
+        ["github-profile", "FILE", "OUT", "--theme", "sepia"],
+        ["github-profile", "FILE", "OUT", *["--topic", "Python"] * 7],
     ],
 )
 def test_usage_errors_exit_2(
