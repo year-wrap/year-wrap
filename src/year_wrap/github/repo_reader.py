@@ -1,0 +1,246 @@
+"""Read a GitHub repository file into typed figures.
+
+The file holds the answers GitHub gives to the queries in the README, saved by
+the user with the ``gh`` command: one answer after another, as ``gh`` writes
+the pages of a long list. The tool does not call GitHub itself.
+"""
+
+import json
+import os
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+from year_wrap.errors import InputError
+from year_wrap.github.reader import MAX_FILE_BYTES, MAX_TEXT_LENGTH, _count, _field, _text
+
+MAX_BYTES = 10**15
+MAX_PAGES = 100_000
+# GitHub lists at most this many releases in one answer.
+RELEASES_PER_ANSWER = 100
+
+# The searches of the first query, by the names the README gives them.
+_SEARCHES = ("issuesClosed", "issuesClosedBefore", "pullRequestsMerged", "pullRequestsMergedBefore")
+
+_EXPECTED = (
+    "unrecognized GitHub file: expected 'data.repository' with the history of its "
+    "default branch, as written by the gh command in the README"
+)
+
+
+@dataclass(frozen=True)
+class Commit:
+    """One commit on the default branch."""
+
+    additions: int
+    day: date
+    deletions: int
+    # The account of the author, when GitHub knows one.
+    login: str | None
+
+
+@dataclass(frozen=True)
+class Project:
+    """Everything read from one repository file."""
+
+    commits: tuple[Commit, ...]
+    # How many commits GitHub states for the period, to check the pages against.
+    commits_stated: int | None
+    # The commits of the year before, for its contributors, or None when the
+    # file has none. Only their days and authors are read.
+    commits_before: tuple[Commit, ...] | None
+    description: str | None
+    # The day each fork was made, or None when the file has no forks.
+    forks: tuple[date, ...] | None
+    issues_closed: int | None
+    # The same count for the year before, if the file has it.
+    issues_closed_before: int | None
+    # Each language with its bytes of code, largest first.
+    languages: tuple[tuple[str, int], ...]
+    name: str
+    private: bool
+    pull_requests_merged: int | None
+    pull_requests_merged_before: int | None
+    # The day each release was published, or None when the file lists none.
+    releases: tuple[date, ...] | None
+    # Whether GitHub gave as many releases as one answer holds, latest first:
+    # older ones may then be missing.
+    releases_full: bool
+    # The day of each star, or None when the file has no stars.
+    stars: tuple[date, ...] | None
+
+
+def read(path: Path) -> Project:
+    """Read and validate the repository file at ``path``."""
+    try:
+        size = os.stat(path).st_size
+    except OSError:
+        raise InputError("repository file not found or not readable") from None
+    if size > MAX_FILE_BYTES:
+        raise InputError("repository file is larger than the 20 MB limit")
+    try:
+        with open(path, "rb") as stream:
+            text = stream.read().decode("utf-8-sig")
+    except OSError:
+        raise InputError("repository file not found or not readable") from None
+    except ValueError:
+        raise InputError("repository file is not readable JSON") from None
+    return parse(_documents(text))
+
+
+def _documents(text: str) -> list[object]:
+    """Split a file of JSON documents written one after another."""
+    decoder = json.JSONDecoder()
+    documents: list[object] = []
+    position = 0
+    try:
+        while True:
+            while position < len(text) and text[position].isspace():
+                position += 1
+            if position >= len(text):
+                break
+            document, position = decoder.raw_decode(text, position)
+            # With --slurp the pages come as one list.
+            documents.extend(document if isinstance(document, list) else [document])
+            if len(documents) > MAX_PAGES:
+                raise InputError("repository file has too many answers")
+    except ValueError:
+        # The error of the JSON parser may quote the file, so it is dropped.
+        raise InputError("repository file is not readable JSON") from None
+    return documents
+
+
+def parse(documents: list[object]) -> Project:
+    """Parse the decoded answers of a repository file."""
+    commits: list[Commit] = []
+    commits_before: list[Commit] | None = None
+    commits_stated: int | None = None
+    counts: dict[str, int] = {}
+    description: str | None = None
+    forks: list[date] | None = None
+    languages: tuple[tuple[str, int], ...] = ()
+    name: str | None = None
+    private = True
+    releases: tuple[date, ...] | None = None
+    releases_full = False
+    stars: list[date] | None = None
+    seen_history = False
+
+    for document in documents:
+        root = _field(document, "data") if isinstance(_field(document, "data"), dict) else document
+        # The year before comes under a name of its own.
+        earlier = _field(
+            _field(_field(_field(root, "previous"), "defaultBranchRef"), "target"), "history"
+        )
+        nodes_before = _field(earlier, "nodes")
+        if isinstance(nodes_before, list):
+            commits_before = commits_before if commits_before is not None else []
+            commits_before.extend(_commit(node) for node in nodes_before)
+
+        repository = _field(root, "repository")
+        if not isinstance(repository, dict):
+            if isinstance(nodes_before, list):
+                continue
+            raise InputError(_EXPECTED)
+
+        stated = _text(_field(repository, "nameWithOwner"))
+        if stated:
+            if name is not None and stated != name:
+                raise InputError("repository file: the answers are about different repositories")
+            name = stated
+            description = _text(_field(repository, "description")) or description
+            private = _field(repository, "isPrivate") is not False
+
+        history = _field(_field(_field(repository, "defaultBranchRef"), "target"), "history")
+        nodes = _field(history, "nodes")
+        if isinstance(nodes, list):
+            seen_history = True
+            total = _field(history, "totalCount")
+            if total is not None:
+                commits_stated = _count(total, "totalCount")
+            commits.extend(_commit(node) for node in nodes)
+
+        edges = _field(_field(repository, "languages"), "edges")
+        if isinstance(edges, list) and not languages:
+            languages = tuple(_language(edge) for edge in edges)
+
+        listed = _field(_field(repository, "releases"), "nodes")
+        if isinstance(listed, list) and releases is None:
+            releases = tuple(
+                _moment(_field(release, "publishedAt"), "publishedAt")
+                for release in listed
+                if _field(release, "isDraft") is not True
+                and _field(release, "publishedAt") is not None
+            )
+            releases_full = len(listed) >= RELEASES_PER_ANSWER
+
+        forked = _field(_field(repository, "forks"), "nodes")
+        if isinstance(forked, list):
+            forks = forks if forks is not None else []
+            forks.extend(_moment(_field(node, "createdAt"), "createdAt") for node in forked)
+
+        starred = _field(_field(repository, "stargazers"), "edges")
+        if isinstance(starred, list):
+            stars = stars if stars is not None else []
+            stars.extend(_moment(_field(edge, "starredAt"), "starredAt") for edge in starred)
+
+        for key in _SEARCHES:
+            value = _field(_field(root, key), "issueCount")
+            if value is not None:
+                counts[key] = _count(value, key)
+
+    if name is None or not seen_history:
+        raise InputError(_EXPECTED)
+    if not commits:
+        raise InputError("repository file: no commits in the period")
+    return Project(
+        commits=tuple(commits),
+        commits_before=tuple(commits_before) if commits_before is not None else None,
+        commits_stated=commits_stated,
+        description=description,
+        forks=tuple(forks) if forks is not None else None,
+        issues_closed=counts.get("issuesClosed"),
+        issues_closed_before=counts.get("issuesClosedBefore"),
+        languages=languages,
+        name=name,
+        private=private,
+        pull_requests_merged=counts.get("pullRequestsMerged"),
+        pull_requests_merged_before=counts.get("pullRequestsMergedBefore"),
+        releases=releases,
+        releases_full=releases_full,
+        stars=tuple(stars) if stars is not None else None,
+    )
+
+
+def _commit(node: object) -> Commit:
+    login = _field(_field(_field(node, "author"), "user"), "login")
+    additions, deletions = _field(node, "additions"), _field(node, "deletions")
+    return Commit(
+        additions=0 if additions is None else _count(additions, "additions"),
+        day=_moment(_field(node, "committedDate"), "committedDate"),
+        deletions=0 if deletions is None else _count(deletions, "deletions"),
+        login=_text(login),
+    )
+
+
+def _language(edge: object) -> tuple[str, int]:
+    name = _text(_field(_field(edge, "node"), "name"))
+    if name is None:
+        raise InputError("languages: unreadable name")
+    # Bytes of code, which run higher than any count.
+    size = _field(edge, "size")
+    if isinstance(size, bool) or not isinstance(size, int) or not 0 <= size <= MAX_BYTES:
+        raise InputError("size: unreadable value")
+    return name, size
+
+
+def _moment(value: object, name: str) -> date:
+    """The day of a moment in time, in UTC."""
+    if isinstance(value, str) and len(value) <= MAX_TEXT_LENGTH:
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError:
+            pass
+        else:
+            return (moment.astimezone(UTC) if moment.tzinfo else moment).date()
+    raise InputError(f"{name}: unreadable date")

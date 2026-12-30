@@ -1,0 +1,18 @@
+*.code-workspace
+*.xls
+*.xlsx
+.DS_Store
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.venv/
+__pycache__/
+dist/
+input/*
+output/
+site/.hugo_build.lock
+site/public/
+site/resources/
+
+# The only spreadsheets in the repo are generated fixtures.
+!tests/fixtures/*.xlsx

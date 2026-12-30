@@ -1,0 +1,13 @@
+config:
+  # The same heading may come under each source: "What you can hide".
+  MD024:
+    siblings_only: true
+  # Lines are wrapped at 80 in prose. Tables, code and the long descriptions of
+  # pictures cannot be.
+  MD013:
+    code_blocks: false
+    line_length: 80
+    tables: false
+ignores:
+  - .venv/**
+  - LICENSE

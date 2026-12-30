@@ -1,0 +1,11 @@
+baseURL = "https://year-wrap.github.io/"
+disableKinds = ["rss", "section", "sitemap", "taxonomy", "term"]
+locale = "en"
+# Every address in a page is written relative to that page, so the site works
+# at the root of a host and under a path, such as a project site on GitHub Pages.
+relativeURLs = true
+title = "year-wrap"
+
+[params]
+footer = "year-wrap is open source under the MIT license. It is not affiliated with, endorsed by or connected to GitHub or LinkedIn; the names say only where the data comes from."
+repository = "https://github.com/year-wrap/year-wrap"

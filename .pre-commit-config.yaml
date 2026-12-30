@@ -1,0 +1,90 @@
+default_install_hook_types:
+  - pre-commit
+  - pre-push
+default_language_version:
+  python: python3.15
+default_stages:
+  - pre-commit
+
+# Licenses are kept as their authors wrote them.
+exclude: ^(LICENSE|src/year_wrap/fonts/OFL\.txt|src/year_wrap/icons-LICENSE\.txt)$
+
+repos:
+  - repo: https://github.com/abravalheri/validate-pyproject
+    rev: 82d21874c3242e4dc27bb47641c996902ef64eef # v0.27
+    hooks:
+      - id: validate-pyproject
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339 # v0.17.8
+    hooks:
+      - id: ruff-check
+        args:
+          - --fix
+      - id: ruff-format
+
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 00eaed0068329eb6ca6bcb8de7b46c372d8d1c19 # 0.13.9
+    hooks:
+      - id: uv-lock
+      - id: uv-export
+        args:
+          - --format=requirements-txt
+          - --frozen
+          - --no-dev
+          - --no-emit-project
+          - --output-file=requirements.txt
+          - --quiet
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: f9ea9a3fc0aa417e7aa0eef0d2477acbc75278c3 # v0.25.0
+    hooks:
+      - id: markdownlint-cli2
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: 43728187883193f21b390f1d150b9e4c032f167a # v2.5.0
+    hooks:
+      - id: mypy
+        # What the code imports, at the versions in uv.lock.
+        additional_dependencies:
+          - pillow==13.0.0
+          - pytest==9.2.0
+          - types-openpyxl==3.1.5.20261229
+        # The files and options are in pyproject.toml.
+        args: []
+        pass_filenames: false
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args:
+          - --maxkb=1024
+      - id: check-case-conflict
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args:
+          - --fix=lf
+      - id: trailing-whitespace
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+    hooks:
+      - id: actionlint
+
+  # pytest has no hook of its own. It runs before a push, not at every commit.
+  - repo: local
+    hooks:
+      - id: pytest
+        name: pytest
+        always_run: true
+        entry: uv run --locked pytest --numprocesses=auto
+        language: system
+        pass_filenames: false
+        stages:
+          - pre-push
