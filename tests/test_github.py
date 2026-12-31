@@ -171,14 +171,14 @@ def test_figures() -> None:
     assert len(review.divisions) == 12
     assert sum(review.charts[0].values) == sum(counts)
     assert [tile.label for tile in review.totals] == [
-        "commits",
-        "pull requests",
+        "PRs reviewed",
+        "PRs opened",
         "PRs merged",
+        "commits",
         "issues",
-        "reviews",
         "private",
     ]
-    assert review.totals[0].value == contributions.commits
+    assert review.totals[3].value == contributions.commits
     by_label = {tile.label.split(" \N{MIDDLE DOT}")[0]: tile.value for tile in review.tiles}
     assert by_label["active days"] == sum(1 for count in counts if count)
     assert by_label["best day"] == max(counts)
@@ -290,8 +290,14 @@ def test_a_count_of_zero_is_shown(save: Save) -> None:
 def test_a_count_of_one_takes_the_singular(save: Save) -> None:
     document: dict[str, Any] = github_document(days=40)
     document["data"]["pullRequestsMerged"]["issueCount"] = 1
+    collection(document)["totalIssueContributions"] = 1
+    collection(document)["totalPullRequestContributions"] = 1
     review = present.build(reader.read(save(document)), Options())
-    assert ("PR merged", 1) in [(tile.label, tile.value) for tile in review.totals]
+    shown = [(tile.label, tile.value) for tile in review.totals]
+    assert ("issue", 1) in shown
+    # These two keep one form for every count.
+    assert ("PRs merged", 1) in shown
+    assert ("PRs opened", 1) in shown
 
 
 def test_private_contributions_are_a_number_only(save: Save) -> None:
@@ -306,7 +312,7 @@ def test_private_contributions_are_a_number_only(save: Save) -> None:
         else:
             collection(document).update(change)
         review = present.build(reader.read(save(document)), Options())
-        assert review.totals[-1].label == "reviews"
+        assert review.totals[-1].label == "issues"
         assert "private" not in review.summary["blocks"]  # type: ignore[operator]
 
 

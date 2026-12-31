@@ -19,6 +19,15 @@ MAX_PAGES = 100_000
 # GitHub lists at most this many releases in one answer.
 RELEASES_PER_ANSWER = 100
 
+# How GitHub marks the account of an app: by its kind, or in its name.
+_APP_KIND = "Bot"
+_APP_NAME = "[bot]"
+
+_NO_ACTIVITY = (
+    "repository file: no pull requests or issues in it; save it again with the commands "
+    "in the README"
+)
+
 # The searches of the first query, by the names the README gives them.
 _SEARCHES = ("issuesClosed", "issuesClosedBefore", "pullRequestsMerged", "pullRequestsMergedBefore")
 
@@ -52,6 +61,8 @@ class Project:
     description: str | None
     # The day each fork was made, or None when the file has no forks.
     forks: tuple[date, ...] | None
+    # The day each issue was opened by a person, in any year.
+    issues: tuple[date, ...]
     issues_closed: int | None
     # The same count for the year before, if the file has it.
     issues_closed_before: int | None
@@ -59,6 +70,8 @@ class Project:
     languages: tuple[tuple[str, int], ...]
     name: str
     private: bool
+    # The day each pull request was opened by a person, in any year.
+    pull_requests: tuple[date, ...]
     pull_requests_merged: int | None
     pull_requests_merged_before: int | None
     # The day each release was published, or None when the file lists none.
@@ -66,6 +79,11 @@ class Project:
     # Whether GitHub gave as many releases as one answer holds, latest first:
     # older ones may then be missing.
     releases_full: bool
+    # The day each review was submitted by a person other than the author of
+    # the pull request, whose replies GitHub records as reviews too.
+    reviews: tuple[date, ...]
+    # Whether the file has every review of every pull request.
+    reviews_complete: bool
     # The day of each star, or None when the file has no stars.
     stars: tuple[date, ...] | None
 
@@ -118,11 +136,15 @@ def parse(documents: list[object]) -> Project:
     counts: dict[str, int] = {}
     description: str | None = None
     forks: list[date] | None = None
+    issues: list[date] | None = None
     languages: tuple[tuple[str, int], ...] = ()
     name: str | None = None
     private = True
+    pull_requests: list[date] | None = None
     releases: tuple[date, ...] | None = None
     releases_full = False
+    reviews: list[date] = []
+    reviews_complete = True
     stars: list[date] | None = None
     seen_history = False
 
@@ -174,6 +196,26 @@ def parse(documents: list[object]) -> Project:
             )
             releases_full = len(listed) >= RELEASES_PER_ANSWER
 
+        opened = _field(_field(repository, "issues"), "nodes")
+        if isinstance(opened, list):
+            issues = issues if issues is not None else []
+            issues.extend(
+                _moment(_field(node, "createdAt"), "createdAt")
+                for node in opened
+                if not _app(_field(node, "author"))
+            )
+
+        pulls = _field(_field(repository, "pullRequests"), "nodes")
+        if isinstance(pulls, list):
+            pull_requests = pull_requests if pull_requests is not None else []
+            for node in pulls:
+                author = _field(node, "author")
+                if not _app(author):
+                    pull_requests.append(_moment(_field(node, "createdAt"), "createdAt"))
+                found, complete = _reviews(_field(node, "reviews"), author)
+                reviews.extend(found)
+                reviews_complete = reviews_complete and complete
+
         forked = _field(_field(repository, "forks"), "nodes")
         if isinstance(forked, list):
             forks = forks if forks is not None else []
@@ -193,21 +235,27 @@ def parse(documents: list[object]) -> Project:
         raise InputError(_EXPECTED)
     if not commits:
         raise InputError("repository file: no commits in the period")
+    if issues is None or pull_requests is None:
+        raise InputError(_NO_ACTIVITY)
     return Project(
         commits=tuple(commits),
         commits_before=tuple(commits_before) if commits_before is not None else None,
         commits_stated=commits_stated,
         description=description,
         forks=tuple(forks) if forks is not None else None,
+        issues=tuple(issues),
         issues_closed=counts.get("issuesClosed"),
         issues_closed_before=counts.get("issuesClosedBefore"),
         languages=languages,
         name=name,
         private=private,
+        pull_requests=tuple(pull_requests),
         pull_requests_merged=counts.get("pullRequestsMerged"),
         pull_requests_merged_before=counts.get("pullRequestsMergedBefore"),
         releases=releases,
         releases_full=releases_full,
+        reviews=tuple(reviews),
+        reviews_complete=reviews_complete,
         stars=tuple(stars) if stars is not None else None,
     )
 
@@ -221,6 +269,35 @@ def _commit(node: object) -> Commit:
         deletions=0 if deletions is None else _count(deletions, "deletions"),
         login=_text(login),
     )
+
+
+def _app(author: object) -> bool:
+    """Whether an author is an app. An account that is gone counts as a person."""
+    login = _field(author, "login")
+    return _field(author, "__typename") == _APP_KIND or (
+        isinstance(login, str) and login.endswith(_APP_NAME)
+    )
+
+
+def _reviews(listed: object, author: object) -> tuple[list[date], bool]:
+    """The days of the reviews of one pull request, and whether all are listed."""
+    nodes = _field(listed, "nodes")
+    if not isinstance(nodes, list):
+        return [], True
+    days = []
+    for node in nodes:
+        reviewer = _field(node, "author")
+        own = _field(author, "login")
+        # A review still being written has no day.
+        if (
+            _field(node, "submittedAt") is None
+            or _app(reviewer)
+            or (isinstance(own, str) and _field(reviewer, "login") == own)
+        ):
+            continue
+        days.append(_moment(_field(node, "submittedAt"), "submittedAt"))
+    stated = _field(listed, "totalCount")
+    return days, stated is None or _count(stated, "totalCount") <= len(nodes)
 
 
 def _language(edge: object) -> tuple[str, int]:

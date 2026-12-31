@@ -79,23 +79,25 @@ def build(contributions: Contributions, options: Options) -> Review:
 
     totals = []
     for block, icon, one, many, value in (
-        ("commits", "git-commit-horizontal", "commit", "commits", contributions.commits),
+        # The pull requests fill the first row and the rest the second. Their
+        # labels are headings more than units: one form for every count.
+        ("reviews", "message-square-code", "PRs reviewed", "PRs reviewed", contributions.reviews),
         (
             "pull-requests",
             "git-pull-request",
-            "pull request",
-            "pull requests",
+            "PRs opened",
+            "PRs opened",
             contributions.pull_requests,
         ),
         (
             "pull-requests-merged",
             "git-merge",
-            "PR merged",
+            "PRs merged",
             "PRs merged",
             contributions.pull_requests_merged,
         ),
+        ("commits", "git-commit-horizontal", "commit", "commits", contributions.commits),
         ("issues", "circle-dot", "issue", "issues", contributions.issues),
-        ("reviews", "message-square-code", "review", "reviews", contributions.reviews),
     ):
         if value is None:
             skipped.append((block, absent))
@@ -121,12 +123,12 @@ def build(contributions: Contributions, options: Options) -> Review:
     tiles.append(Tile("calendar-check", counted(active, "active day", "active days"), active))
     blocks.add("streak")
     tiles.append(Tile("flame", "day streak", longest))
-    blocks.add("repositories")
-    contributed = contributions.repositories_contributed
-    tiles.append(Tile("book", counted(contributed, "repository", "repositories"), contributed))
     blocks.add("best-day")
     label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
     tiles.append(Tile("trophy", label, counts[best]))
+    blocks.add("repositories")
+    contributed = contributions.repositories_contributed
+    tiles.append(Tile("book", counted(contributed, "repository", "repositories"), contributed))
 
     per_division = tuple(sum(counts[position] for position in positions) for _, positions in parts)
     charts = []

@@ -118,6 +118,44 @@ query($owner: String!, $name: String!, $since: GitTimestamp!, $until: GitTimesta
 }'
 }
 
+# Every pull request, with its reviews. GitHub cannot list those of one year
+# alone, and a review of this year may be on a pull request of an earlier one.
+# The accounts tell apps from people, and a review from the author's own reply.
+pull_requests() {
+  gh api graphql --paginate -f owner="$owner" -f name="$name" -f query='
+query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(first: 50, after: $endCursor, orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        createdAt
+        author { __typename login }
+        reviews(first: 100) {
+          totalCount
+          nodes { submittedAt author { __typename login } }
+        }
+      }
+    }
+  }
+}'
+}
+
+# The issues that changed since the start of the year, which holds every one
+# that was opened in it.
+issues() {
+  gh api graphql --paginate -f owner="$owner" -f name="$name" \
+    -f since="${year}-01-01T00:00:00Z" -f query='
+query($owner: String!, $name: String!, $since: DateTime!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $endCursor, filterBy: {since: $since},
+           orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes { createdAt author { __typename } }
+    }
+  }
+}'
+}
+
 # Every star the repository has, with its date.
 stars() {
   gh api graphql --paginate -f owner="$owner" -f name="$name" -f query='
@@ -223,6 +261,10 @@ else
   file="github-repository-${owner}-${name}-${year}.json"
   echo "fetching: commits of ${year}" >&2
   commits >"$partial"
+  echo "fetching: pull requests and reviews" >&2
+  pull_requests >>"$partial"
+  echo "fetching: issues" >&2
+  issues >>"$partial"
   echo "fetching: stars" >&2
   stars >>"$partial"
   echo "fetching: forks" >&2

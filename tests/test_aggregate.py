@@ -1,6 +1,7 @@
 """Periods, totals and buckets."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from make_fixtures import Grid
 from year_wrap.errors import UsageError
 from year_wrap.linkedin import aggregate, reader
 from year_wrap.linkedin.aggregate import Options
+from year_wrap.linkedin.present import present
 
 type Save = Callable[[dict[str, Grid]], Path]
 
@@ -262,3 +264,12 @@ def test_engagement_rate_is_never_below_zero(save_grids: Save) -> None:
     report = aggregate.build(reader.read(save_grids({"ENGAGEMENT": [header, *rows]})), Options())
     assert report.engagements == -3
     assert report.engagement_rate_tenths == 0
+
+
+def test_a_post_without_engagements_shows_zero(standard: Path) -> None:
+    report = aggregate.build(reader.read(standard), Options())
+    posts = [replace(post, engagements=None) for post in report.posts]
+    review = present(replace(report, posts=tuple(posts)))
+    assert review.ranking is not None and review.ranking.rows
+    for row in review.ranking.rows:
+        assert row.figures[1] == (0, " engagements")

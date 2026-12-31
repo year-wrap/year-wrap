@@ -1,6 +1,7 @@
 """Turn the figures of a GitHub repository into the review the renderer draws."""
 
 import itertools
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -14,6 +15,7 @@ BLOCKS = (
     "active-days",
     "best-day",
     "commits",
+    "contributions",
     "contributors",
     "contributors-growth",
     "description",
@@ -21,7 +23,7 @@ BLOCKS = (
     "issues",
     "languages",
     "lines",
-    "monthly-commits",
+    "monthly-contributions",
     "monthly-forks",
     "name",
     "period",
@@ -32,12 +34,13 @@ BLOCKS = (
     "stars",
     "stars-growth",
     "top-contributors",
-    "weekday-commits",
+    "weekday-contributions",
+    "weekday-forks",
 )
 BRAND = "GitHub"
 MAX_CONTRIBUTORS = 5
 MAX_LANGUAGES = 5
-SUMMARY_SCHEMA_VERSION = "1"
+SUMMARY_SCHEMA_VERSION = "2"
 
 # How GitHub marks the account of an app.
 _BOT = "[bot]"
@@ -66,9 +69,30 @@ def build(project: Project, options: Options) -> Review:
     first, last = dates[0], dates[-1]
     position = {day: index for index, day in enumerate(dates)}
 
-    counts = [0] * len(dates)
-    for commit in project.commits:
-        counts[position[commit.day]] += 1
+    def per_day(days: Iterable[date] | None) -> list[int] | None:
+        """How many of ``days`` fall on each day of the period."""
+        if days is None:
+            return None
+        found = [0] * len(dates)
+        for day in days:
+            if day in position:
+                found[position[day]] += 1
+        return found
+
+    # Contributions are what people did: their commits, the pull requests and
+    # issues they opened and the reviews they gave. Automation is left out.
+    commits = len(project.commits)
+    kinds = {
+        "commits": per_day(
+            commit.day
+            for commit in project.commits
+            if not (commit.login and commit.login.endswith(_BOT))
+        ),
+        "issues_opened": per_day(project.issues),
+        "pull_requests_opened": per_day(project.pull_requests),
+        "reviews": per_day(project.reviews),
+    }
+    counts = [sum(day) for day in zip(*(found or () for found in kinds.values()), strict=True)]
     total = sum(counts)
     kind, parts = divide(dates)
 
@@ -87,16 +111,6 @@ def build(project: Project, options: Options) -> Review:
     releases = None
     if project.releases is not None:
         releases = sum(1 for day in project.releases if first <= day <= last)
-
-    def per_day(days: tuple[date, ...] | None) -> list[int] | None:
-        """How many of ``days`` fall on each day of the period."""
-        if days is None:
-            return None
-        found = [0] * len(dates)
-        for day in days:
-            if day in position:
-                found[position[day]] += 1
-        return found
 
     forks = per_day(project.forks)
     stars = per_day(project.stars)
@@ -127,7 +141,8 @@ def build(project: Project, options: Options) -> Review:
         (
             "pull-requests",
             "git-pull-request",
-            "PR merged",
+            # A heading more than a unit: it keeps one form for every count.
+            "PRs merged",
             "PRs merged",
             project.pull_requests_merged,
             earlier[0],
@@ -170,7 +185,7 @@ def build(project: Project, options: Options) -> Review:
             first_days.setdefault(commit.login, []).append(commit.day)
     # A contributor joins the count on the day of their first commit in the
     # period. The file does not say who committed before it.
-    joined = per_day(tuple(min(days) for days in first_days.values())) or []
+    joined = per_day(min(days) for days in first_days.values()) or []
     curves = []
     if stars is not None and any(stars):
         blocks.add("stars-growth")
@@ -196,28 +211,42 @@ def build(project: Project, options: Options) -> Review:
     )
     blocks.add("active-days")
     tiles.append(Tile("calendar-check", counted(active, "active day", "active days"), active))
-    blocks.add("lines")
-    tiles.append(Tile("code-xml", counted(added, "line added", "lines added"), added))
     blocks.add("best-day")
     label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
     tiles.append(Tile("trophy", label, counts[best]))
+    blocks.add("commits")
+    tiles.append(Tile("git-commit-horizontal", counted(commits, "commit", "commits"), commits))
+    blocks.add("lines")
+    tiles.append(Tile("file-text", counted(added, "line added", "lines added"), added))
 
-    # The bars of commits stand under their curve, on the second screen.
+    # The bars of contributions stand under their curve, on the second screen.
     per_division = tuple(sum(counts[index] for index in positions) for _, positions in parts)
     charts = []
     overview = []
-    blocks.add("monthly-commits")
-    overview.append(Chart("git-commit-horizontal", f"COMMITS PER {kind.upper()}", per_division))
+    blocks.add("monthly-contributions")
+    overview.append(Chart("code-xml", f"CONTRIBUTIONS PER {kind.upper()}", per_division))
     if forks is not None and any(forks):
         blocks.add("monthly-forks")
         per_fork = tuple(sum(forks[index] for index in positions) for _, positions in parts)
         charts.append(Chart("git-fork", f"NEW FORKS PER {kind.upper()}", per_fork))
+        forks_per_weekday = [0] * len(WEEKDAYS)
+        for day, count in zip(dates, forks, strict=True):
+            forks_per_weekday[day.weekday()] += count
+        blocks.add("weekday-forks")
+        charts.append(
+            Chart(
+                "calendar-days",
+                "NEW FORKS PER WEEKDAY",
+                tuple(forks_per_weekday),
+                labels=WEEKDAYS,
+            )
+        )
     per_weekday = [0] * len(WEEKDAYS)
     for day, count in zip(dates, counts, strict=True):
         per_weekday[day.weekday()] += count
-    blocks.add("weekday-commits")
+    blocks.add("weekday-contributions")
     overview.append(
-        Chart("calendar-days", "COMMITS PER WEEKDAY", tuple(per_weekday), labels=WEEKDAYS)
+        Chart("calendar-days", "CONTRIBUTIONS PER WEEKDAY", tuple(per_weekday), labels=WEEKDAYS)
     )
 
     # Other people are named only when the user asks for it.
@@ -235,10 +264,15 @@ def build(project: Project, options: Options) -> Review:
         )
 
     warnings = []
-    if project.commits_stated is not None and project.commits_stated != len(project.commits):
+    if project.commits_stated is not None and project.commits_stated != commits:
         warnings.append(
             "the file holds fewer commits than GitHub states for the period; save it "
             "again with --paginate, as in the README"
+        )
+    if not project.reviews_complete:
+        warnings.append(
+            "the file holds only the first 100 reviews of some pull requests, so the "
+            "later ones are missing from the count"
         )
     # The list is complete when it reaches back past the start of the period.
     if (
@@ -251,14 +285,14 @@ def build(project: Project, options: Options) -> Review:
             "may be missing from the count"
         )
 
-    blocks.update(("commits", "period"))
+    blocks.update(("contributions", "period"))
     summary: dict[str, object] = {
         "ai_generated": False,
         "blocks": sorted(blocks),
         "bucket_kind": kind,
         "buckets": [
             {
-                "commits": value,
+                "contributions": value,
                 "from": division.start.isoformat(),
                 "to": division.end.isoformat(),
             }
@@ -278,8 +312,13 @@ def build(project: Project, options: Options) -> Review:
         ),
         "totals": {
             "active_days": active,
-            "best_day": {"commits": counts[best], "date": dates[best].isoformat()},
-            "commits": total,
+            "best_day": {"contributions": counts[best], "date": dates[best].isoformat()},
+            "commits": commits,
+            "contributions": total,
+            # How many of each kind the contributions are made of.
+            "contributions_by_kind": {
+                name: sum(found or ()) for name, found in sorted(kinds.items())
+            },
             "contributors": len(by_login),
             "contributors_previous": contributors_before,
             "issues_closed": project.issues_closed,
@@ -299,8 +338,8 @@ def build(project: Project, options: Options) -> Review:
         brand=BRAND,
         bucket_kind=kind,
         charts=tuple(charts),
-        counter=Tile("git-commit-horizontal", counted(total, "commit", "commits"), total),
-        curve=Curve("git-commit-horizontal", "COMMITS", tuple(itertools.accumulate(counts))),
+        counter=Tile("code-xml", counted(total, "contribution", "contributions"), total),
+        curve=Curve("code-xml", "CONTRIBUTIONS", tuple(itertools.accumulate(counts))),
         curves=tuple(curves),
         dates=dates,
         description=description if "description" in blocks else None,
@@ -316,7 +355,7 @@ def build(project: Project, options: Options) -> Review:
         summary=summary,
         table=None,
         theme=options.theme,
-        # The figures about commits go with the commits, on the second screen.
+        # The figures about the work go with its curve, on the second screen.
         tiles=tuple(totals),
         totals=tuple(tiles),
         warnings=tuple(warnings),
@@ -338,16 +377,20 @@ def _period(project: Project) -> tuple[date, ...]:
     GitHub does not write the dates of the query into its answer, so they are
     taken from the commits: the period ends on the day of the last commit and
     starts on 1 January of that year, or on the day of the first commit when
-    that is in an earlier year. Stars, forks and releases of later days in the last
-    year extend it.
+    that is in an earlier year. Anything else of later days in the last year
+    extends it.
     """
     days = [commit.day for commit in project.commits]
     first, last = min(days), max(days)
-    later = [
-        day
-        for day in (*(project.forks or ()), *(project.releases or ()), *(project.stars or ()))
-        if day > last and day.year == last.year
-    ]
+    others = (
+        project.forks or (),
+        project.issues,
+        project.pull_requests,
+        project.releases or (),
+        project.reviews,
+        project.stars or (),
+    )
+    later = [day for day in itertools.chain(*others) if day > last and day.year == last.year]
     last = max([last, *later])
     if first.year == last.year:
         first = date(last.year, 1, 1)

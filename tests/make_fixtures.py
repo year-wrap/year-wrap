@@ -371,8 +371,9 @@ def repository_documents(
 ) -> list[dict[str, object]]:
     """Generate the answers GitHub gives to the repository queries in the README.
 
-    The pages of commits come first, latest commit first, then one page of stars,
-    one of forks, and one of the commits of the year before.
+    The pages of commits come first, latest commit first, then one page of pull
+    requests with their reviews, one of issues, one of stars, one of forks, and
+    one of the commits of the year before.
     """
     rng = random.Random(seed)
     people = [f"sample-person-{index}" for index in range(12)] + ["sample-app[bot]"]
@@ -432,6 +433,66 @@ def repository_documents(
                 }
             }
         )
+    # Of a different stream, so that the figures drawn before it stay as they were.
+    other = random.Random(seed + 1)
+
+    def moment(spread: int) -> str:
+        return f"{(end - timedelta(days=other.randint(0, spread))).isoformat()}T11:00:00Z"
+
+    def account(login: str) -> dict[str, object]:
+        return {"__typename": "Bot" if login == "sample-app" else "User", "login": login}
+
+    def reviews(author: str) -> dict[str, object]:
+        # The author's replies and the reviews of an app are among them, and
+        # one still being written.
+        nodes: list[dict[str, object]] = [
+            {
+                "author": account(other.choice([*people[:6], author, "sample-app"])),
+                "submittedAt": moment(days - 1),
+            }
+            for _ in range(other.randint(0, 4))
+        ]
+        if other.random() < 0.05:
+            nodes.append({"author": account(people[0]), "submittedAt": None})
+        return {"nodes": nodes, "totalCount": len(nodes)}
+
+    pulls = []
+    for _ in range(60):
+        author = other.choice([*people[:12], "sample-app"])
+        pulls.append(
+            {"author": account(author), "createdAt": moment(500), "reviews": reviews(author)}
+        )
+    documents.append(
+        {
+            "data": {
+                "repository": {
+                    "pullRequests": {
+                        "nodes": pulls,
+                        "pageInfo": {"endCursor": "cursor-pulls", "hasNextPage": False},
+                    }
+                }
+            }
+        }
+    )
+    opened = [
+        {
+            "author": account(other.choice([*people[:12], "sample-app"])) if index else None,
+            "createdAt": moment(days - 1),
+        }
+        for index in range(45)
+    ]
+    documents.append(
+        {
+            "data": {
+                "repository": {
+                    "issues": {
+                        "nodes": opened,
+                        "pageInfo": {"endCursor": "cursor-issues", "hasNextPage": False},
+                    }
+                }
+            }
+        }
+    )
     stars = [
         {"starredAt": f"{(end - timedelta(days=rng.randint(0, 500))).isoformat()}T08:00:00Z"}
         for _ in range(90)

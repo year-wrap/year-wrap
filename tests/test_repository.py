@@ -60,6 +60,10 @@ def test_fixture_is_read() -> None:
     # A draft is not a release.
     assert project.releases is not None and len(project.releases) == 19
     assert project.languages[0][0] == "Python"
+    # Those of people only: an app opened some, and gave some reviews.
+    assert 0 < len(project.pull_requests) < 60
+    assert 0 < len(project.issues) < 45
+    assert project.reviews and project.reviews_complete
 
 
 def test_pages_one_after_another_read_like_one_list(save: Save) -> None:
@@ -83,10 +87,20 @@ def test_period_is_the_year_of_the_commits(save: Save) -> None:
 def test_figures_add_up() -> None:
     project = repo_reader.read(REPOSITORY)
     review = repo_present.build(project, Options())
-    total = len(project.commits)
-    assert review.counter is not None and review.counter.value == total
+    assert review.counter is not None and review.counter.label == "contributions"
+    total = review.counter.value
+    summary: Any = review.summary
+    kinds = summary["totals"]["contributions_by_kind"]
+    assert list(kinds) == ["commits", "issues_opened", "pull_requests_opened", "reviews"]
+    assert all(kinds.values()) and sum(kinds.values()) == total
+    # The commits of the app are commits, and no contribution.
+    assert kinds["commits"] < summary["totals"]["commits"] == len(project.commits)
     monthly, weekday = review.overview
-    (forks,) = review.charts
+    assert monthly.title == "CONTRIBUTIONS PER MONTH"
+    forks, forks_weekday = review.charts
+    assert forks_weekday.title == "NEW FORKS PER WEEKDAY"
+    assert forks_weekday.labels[0] == "Mon"
+    assert sum(forks_weekday.values) == sum(forks.values)
     assert sum(monthly.values) == sum(weekday.values) == total
     labels = [tile.label for tile in review.tiles]
     assert review.side_last
@@ -105,7 +119,13 @@ def test_figures_add_up() -> None:
         assert len(curve.totals) == len(review.dates)
         assert list(curve.totals) == sorted(curve.totals)
     assert review.shares is not None and len(review.shares.rows) == repo_present.MAX_LANGUAGES
-    summary: Any = review.summary
+    assert [tile.label.split(" \N{MIDDLE DOT}")[0] for tile in review.totals] == [
+        "contributors",
+        "active days",
+        "best day",
+        "commits",
+        "lines added",
+    ]
     assert summary["totals"]["lines_added"] == sum(commit.additions for commit in project.commits)
 
 
@@ -175,14 +195,17 @@ def test_apps_are_not_contributors() -> None:
 
 def test_file_without_stars_or_counts_skips_them(save: Save) -> None:
     pages = documents(days=60)[:-3]
-    for page in pages:
+    for page in pages[:-2]:
         del page["data"]["issuesClosed"]
         del page["data"]["issuesClosedBefore"]
         del page["data"]["pullRequestsMergedBefore"]
         del page["data"]["repository"]["releases"]
     review = repo_present.build(repo_reader.read(save(pages)), Options())
     assert [tile.label for tile in review.tiles] == ["PRs merged"]
-    assert [chart.title for chart in review.overview] == ["COMMITS PER WEEK", "COMMITS PER WEEKDAY"]
+    assert [chart.title for chart in review.overview] == [
+        "CONTRIBUTIONS PER WEEK",
+        "CONTRIBUTIONS PER WEEKDAY",
+    ]
     assert review.charts == ()
     assert [curve.label for curve in review.curves] == ["CONTRIBUTORS"]
     assert [block for block, _ in review.skipped] == [
@@ -219,12 +242,12 @@ def test_missing_pages_and_long_release_lists_warn(save: Save) -> None:
         (lambda pages: pages[0]["data"].pop("repository"), "unrecognized GitHub file"),
         (
             lambda pages: [
-                page["data"]["repository"].pop("defaultBranchRef") for page in pages[:-3]
+                page["data"]["repository"].pop("defaultBranchRef") for page in pages[:-5]
             ],
             "unrecognized GitHub file",
         ),
         (
-            lambda pages: [history(page).update(nodes=[]) for page in pages[:-3]],
+            lambda pages: [history(page).update(nodes=[]) for page in pages[:-5]],
             "no commits",
         ),
         (
@@ -262,6 +285,77 @@ def test_damaged_files_are_refused_without_quoting_them(
         repo_reader.read(save(pages))
     assert message in str(caught.value)
     assert "SENTINEL" not in str(caught.value)
+
+
+def test_a_file_without_pull_requests_or_issues_is_refused(save: Save) -> None:
+    for missing in (-5, -4):
+        pages = documents(days=60)
+        del pages[missing]
+        with pytest.raises(InputError) as caught:
+            repo_reader.read(save(pages))
+        assert "no pull requests or issues" in str(caught.value)
+
+
+def test_contributions_are_those_of_people(save: Save) -> None:
+    def account(login: str, kind: str = "User") -> dict[str, str]:
+        return {"__typename": kind, "login": login}
+
+    def review(author: dict[str, str] | None, day: str | None) -> dict[str, object]:
+        return {"author": author, "submittedAt": day and f"{day}T10:00:00Z"}
+
+    pages = documents(days=60)
+    commits = sum(
+        1
+        for page in pages[:-5]
+        for node in history(page)["nodes"]
+        if (node["author"]["user"] or {}).get("login") != "sample-app[bot]"
+    )
+    listed = [
+        review(account("b"), "2026-01-05"),
+        # The author's own reply, an app, an account that is gone, one being
+        # written, and one of another year.
+        review(account("a"), "2026-01-06"),
+        review(account("helper", "Bot"), "2026-01-06"),
+        review(None, "2026-01-07"),
+        review(account("b"), None),
+        review(account("b"), "2025-12-30"),
+    ]
+    pages[-5]["data"]["repository"]["pullRequests"]["nodes"] = [
+        {
+            "author": account("a"),
+            "createdAt": "2026-01-04T10:00:00Z",
+            "reviews": {"nodes": listed, "totalCount": 6},
+        },
+        {
+            "author": account("helper", "Bot"),
+            "createdAt": "2026-01-04T10:00:00Z",
+            "reviews": {"nodes": [review(account("a"), "2026-01-08")], "totalCount": 101},
+        },
+        # Opened the year before, and reviewed in this one.
+        {
+            "author": account("a"),
+            "createdAt": "2025-12-01T10:00:00Z",
+            "reviews": {"nodes": [review(account("b"), "2026-01-09")], "totalCount": 1},
+        },
+    ]
+    pages[-4]["data"]["repository"]["issues"]["nodes"] = [
+        {"author": account("a"), "createdAt": "2026-01-10T10:00:00Z"},
+        {"author": None, "createdAt": "2026-01-10T10:00:00Z"},
+        {"author": account("helper[bot]"), "createdAt": "2026-01-10T10:00:00Z"},
+        {"author": account("a"), "createdAt": "2025-06-01T10:00:00Z"},
+    ]
+    built = repo_present.build(repo_reader.read(save(pages)), Options())
+    summary: Any = built.summary
+    assert summary["totals"]["contributions_by_kind"] == {
+        "commits": commits,
+        "issues_opened": 2,
+        "pull_requests_opened": 1,
+        "reviews": 4,
+    }
+    assert built.counter is not None and built.counter.value == commits + 7
+    assert any("100 reviews" in warning for warning in built.warnings)
+    # No account of a pull request, an issue or a review is kept.
+    assert "helper" not in repr(built)
 
 
 def test_not_json_is_refused(tmp_path: Path) -> None:

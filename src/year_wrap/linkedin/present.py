@@ -117,13 +117,15 @@ def present(report: Report) -> Review:
         rows = []
         for post in report.posts:
             seen = post.impressions or 0
-            figures = [(seen, counted(seen, " impression", " impressions"))]
-            if post.engagements is not None:
-                figures.append(
-                    (post.engagements, counted(post.engagements, " engagement", " engagements"))
-                )
+            # The export has no engagements for a post that is only in its table
+            # of impressions. The row keeps its second figure, as zero.
+            engaged = post.engagements or 0
+            figures = (
+                (seen, counted(seen, " impression", " impressions")),
+                (engaged, counted(engaged, " engagement", " engagements")),
+            )
             lead = format_date(post.published) if post.published else "\N{EM DASH}"
-            rows.append(Ranked(figures=tuple(figures), lead=lead))
+            rows.append(Ranked(figures=figures, lead=lead))
         ranking = Ranking(icon="star", rows=tuple(rows), title="TOP POSTS")
 
     table = None
