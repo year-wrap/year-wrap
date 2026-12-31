@@ -1,6 +1,9 @@
 """Draw the example cards shown on the site, from the synthetic test fixtures.
 
-uv run python site/make_examples.py
+The site is a repository of its own, year-wrap/year-wrap.github.io. Pass the
+path of its ``static/img``:
+
+uv run python scripts/make_examples.py ../year-wrap.github.io/static/img
 
 Every figure and name on them is made up by ``tests/make_fixtures.py``.
 """
@@ -63,8 +66,11 @@ def reviews(theme: str, scratch: Path) -> dict[str, Review]:
 
 def main() -> None:
     """Write one picture of the three finished screens per card and theme."""
-    target = Path(__file__).parent / "static" / "img"
-    target.mkdir(exist_ok=True)
+    if len(sys.argv) != 2:
+        sys.exit("usage: make_examples.py DIRECTORY")
+    target = Path(sys.argv[1])
+    if not target.is_dir():
+        sys.exit("error: not a directory")
     height = HEIGHT * SCREEN // WIDTH
     with tempfile.TemporaryDirectory() as scratch:
         for theme in THEMES:
@@ -75,7 +81,7 @@ def main() -> None:
                     scaled = frame.resize((SCREEN, height), Image.Resampling.LANCZOS)
                     sheet.paste(scaled, (SCREEN * index, 0))
                 sheet.save(target / f"{name}-{theme}.png", optimize=True)
-                print(f"wrote: site/static/img/{name}-{theme}.png")
+                print(f"wrote: {name}-{theme}.png")
 
 
 if __name__ == "__main__":

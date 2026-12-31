@@ -48,7 +48,7 @@ dev = [
   "types-openpyxl==3.1.5.20261229",
 ]
 
-# The source archive holds what the package is built from: not the site, the
+# The source archive holds what the package is built from: not the scripts, the
 # skill, the settings of the repository, or the tests, which check all of those.
 [tool.hatch.build.targets.sdist]
 core-metadata-version = "2.4"

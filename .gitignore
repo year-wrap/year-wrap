@@ -10,9 +10,6 @@ __pycache__/
 dist/
 input/*
 output/
-site/.hugo_build.lock
-site/public/
-site/resources/
 
 # The only spreadsheets in the repo are generated fixtures.
 !tests/fixtures/*.xlsx
