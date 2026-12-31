@@ -38,6 +38,7 @@ query($from: DateTime!, $to: DateTime!, $merged: String!) {
     login
     name
     bio
+    company
     contributionsCollection(from: $from, to: $to) {
       totalCommitContributions
       totalIssueContributions

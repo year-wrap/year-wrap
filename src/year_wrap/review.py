@@ -156,6 +156,8 @@ class Review:
     totals: tuple[Tile, ...]
     topics: tuple[str, ...]
     warnings: tuple[str, ...]
+    # Where the person works, under the name on the first screen.
+    workplace: str | None
 
     @property
     def period(self) -> tuple[date, date]:

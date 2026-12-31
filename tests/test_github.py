@@ -74,10 +74,15 @@ def test_totals_left_out_of_the_query_count_as_zero(save: Save) -> None:
     for listing in reader._BY_REPOSITORY:
         del collection(document)[listing]
     del document["data"]["viewer"]["bio"]
+    del document["data"]["viewer"]["company"]
     contributions = reader.read(save(document))
     assert contributions.issues == 0
     assert contributions.repositories == ()
     assert contributions.bio is None
+    assert contributions.company is None
+    review = present.build(contributions, Options())
+    assert review.workplace is None
+    assert "workplace" not in review.summary["blocks"]  # type: ignore[operator]
 
 
 def test_repository_not_marked_public_is_private(save: Save) -> None:
@@ -185,6 +190,7 @@ def test_figures() -> None:
     assert by_label["day streak"] == max(len(run) for run in runs)
     assert review.name == "Jane Example"
     assert review.description == contributions.bio
+    assert review.workplace == contributions.company == "Sample Works"
     assert review.warnings == ()
     assert review.skipped == ()
 
@@ -551,7 +557,15 @@ def test_command_writes_files_named_after_the_source(
         == (summary["totals"]["contributions"])
     )
     # No name, login, bio or repository name, and nothing of the private ones.
-    for absent in ("Jane", "jane-example", "Maintainer", "example-org", "secret", "avatars"):
+    for absent in (
+        "Jane",
+        "jane-example",
+        "Maintainer",
+        "Sample Works",
+        "example-org",
+        "secret",
+        "avatars",
+    ):
         assert absent not in text
 
     # A second run for the same year and theme asks for --force.
@@ -565,7 +579,12 @@ def test_command_prints_nothing_from_the_file(
 ) -> None:
     document: dict[str, Any] = github_document(days=40, start=date(1987, 3, 1))
     member = document["data"]["viewer"]
-    member.update(bio="SENTINEL-DATA-BIO", login="SENTINEL-DATA-LOGIN", name="SENTINEL-DATA-NAME")
+    member.update(
+        bio="SENTINEL-DATA-BIO",
+        company="SENTINEL-DATA-COMPANY",
+        login="SENTINEL-DATA-LOGIN",
+        name="SENTINEL-DATA-NAME",
+    )
     for listing in reader._BY_REPOSITORY:
         for entry in collection(document)[listing]:
             entry["repository"]["nameWithOwner"] = "SENTINEL-DATA/REPOSITORY"

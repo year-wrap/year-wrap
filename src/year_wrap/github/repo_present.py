@@ -321,6 +321,7 @@ def build(project: Project, options: Options) -> Review:
         topics=(),
         totals=tuple(tiles),
         warnings=tuple(warnings),
+        workplace=None,
     )
 
 

@@ -43,7 +43,7 @@ up over the year, then the details.
 ## Make your card
 
 1. Get your data yourself: one script for GitHub, or the "Export" button
-   of your LinkedIn analytics.
+   of your [LinkedIn analytics](https://www.linkedin.com/analytics/creator/content/).
 2. Install year-wrap. It needs Python 3.15.
 3. Run one command on the file. The GIF is written to `output/`.
 

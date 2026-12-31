@@ -164,4 +164,5 @@ def present(report: Report) -> Review:
         topics=report.topics if "topics" in blocks else (),
         totals=tuple(totals),
         warnings=report.warnings,
+        workplace=None,
     )

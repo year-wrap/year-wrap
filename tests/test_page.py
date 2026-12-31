@@ -57,6 +57,8 @@ def test_figures_add_up(export: Path) -> None:
     assert summary["totals"]["impressions_sponsored"] == sum(d.sponsored for d in content.days)
     assert review.tiles[0].percent
     assert review.tiles[0].value == round(engagements * 1000 / total)
+    assert (review.tiles[-1].label, review.tiles[-1].value) == ("posts", 10)
+    assert summary["totals"]["posts"] == 10
 
 
 def test_posts_are_known_by_their_day_only(export: Path) -> None:
@@ -77,7 +79,8 @@ def test_export_without_posts_skips_them(tmp_path: Path) -> None:
     del grids["All posts"]
     review = page_present.build(page_reader.read(write(tmp_path, grids)), Options())
     assert review.ranking is None
-    assert [block for block, _ in review.skipped] == ["top-posts"]
+    assert [block for block, _ in review.skipped] == ["posts", "top-posts"]
+    assert review.summary["totals"]["posts"] == 0  # type: ignore[index]
     assert review.title == "LinkedIn 2026 In Review"
 
 

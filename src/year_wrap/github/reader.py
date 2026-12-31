@@ -52,6 +52,8 @@ class Contributions:
     # The total GitHub states for the calendar, to check the days against.
     calendar_total: int | None
     commits: int
+    # Where the member works, as their profile says. None if the file does not.
+    company: str | None
     # Every day of the period with its count of contributions, in order.
     days: tuple[tuple[date, int], ...]
     issues: int
@@ -125,6 +127,7 @@ def parse(document: object) -> Contributions:
         bio=_text(_field(member, "bio")),
         calendar_total=_count(stated, "totalContributions") if stated is not None else None,
         commits=_total(collection, "totalCommitContributions"),
+        company=_text(_field(member, "company")),
         days=days,
         issues=_total(collection, "totalIssueContributions"),
         login=_text(_field(member, "login")),

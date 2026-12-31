@@ -23,7 +23,7 @@ The animation plays three screens:
 
 | Screen | GitHub | LinkedIn |
 | --- | --- | --- |
-| 1. Intro | Photo, name, bio, and contributions counting up | Photo, name, description, and impressions counting up |
+| 1. Intro | Photo, name, workplace, bio, and contributions counting up | Photo, name, description, and impressions counting up |
 | 2. Over the year | Cumulative curve of contributions; commits, pull requests opened and merged, issues, reviews and private contributions; top five languages; your topics | Cumulative curve of impressions; new followers, engagements, members reached; new followers and engagements per month; your topics |
 | 3. In detail | Active days, longest streak, repositories, repositories created, best day; contributions per month and per weekday; top three public repositories by contributions | Engagement rate, average impressions per day, best day; impressions per month and per weekday; top five posts by impressions (date and figures only); who saw your posts, if you turn it on |
 
@@ -138,7 +138,7 @@ Pass `--hide` with any of these names:
 
 | Screen | Blocks |
 | --- | --- |
-| Intro | `description`, `name`, `photo` |
+| Intro | `description`, `name`, `photo`, `workplace` |
 | Intro and over the year | `contributions` |
 | Over the year | `commits`, `issues`, `languages`, `private`, `pull-requests`, `pull-requests-merged`, `reviews`, `topics` |
 | In detail | `active-days`, `best-day`, `monthly-contributions`, `repositories`, `repositories-created`, `streak`, `top-repositories`, `weekday-contributions` |
@@ -265,12 +265,19 @@ it. Only personal profiles in English are supported.
 
 ### Step 1: Export your analytics
 
-1. On LinkedIn, open your profile and find the Analytics section.
-2. Open "Post impressions". This is the content analytics page.
-3. Choose the date range. "Past 365 days" is the longest.
-4. Press "Export". LinkedIn downloads an `.xlsx` file.
+1. On LinkedIn, open your profile.
+2. Find the Analytics section, right below your summary, and press "Show all".
+3. Open "Content analytics". Its address is
+   <https://www.linkedin.com/analytics/creator/content/>, so you can also go
+   there directly.
+4. Change the date range from "Past 7 days" to "Custom", and choose the year
+   you want: January 1 to December 31.
+5. Press "Export". LinkedIn downloads an `.xlsx` file.
 
 LinkedIn may move these controls. The tool needs only the downloaded file.
+
+LinkedIn's figures are normally about 24 hours behind. If you want today's
+stats on the card, come back tomorrow and export then.
 
 ### Step 2: Keep the file name
 
@@ -346,9 +353,14 @@ contacts LinkedIn here either.
 
 ### Step 1: Export the content analytics
 
-1. Open the page as an admin and go to Analytics, then Content.
+1. Open the page as an admin and go to Analytics, then Content. The address is
+   `https://www.linkedin.com/company/<company ID>/admin/analytics/updates/`,
+   with the numeric ID of your page in place of `<company ID>`.
 2. Choose the date range, up to a year.
 3. Press "Export". LinkedIn downloads an `.xls` file.
+
+LinkedIn's figures are normally about 24 hours behind. If you want today's
+stats on the card, come back tomorrow and export then.
 
 ### Step 2: Save it as XLSX
 
@@ -370,12 +382,13 @@ This writes `output/linkedin-<page name>-2026-dark.gif`. The screens show:
 | --- | --- |
 | 1. Intro | Picture, name, description, and impressions counting up |
 | 2. Over the year | Cumulative curve of impressions; reactions, comments, reposts and clicks; engagements per month |
-| 3. In detail | Engagement rate, average impressions per day, best day; impressions per month and per weekday; top five posts by impressions |
+| 3. In detail | Engagement rate, average impressions per day, best day, number of posts; impressions per month and per weekday; top five posts by impressions |
 
 - Figures are organic and sponsored together. The JSON summary states the
   sponsored impressions separately.
 - Engagements are clicks, reactions, comments and reposts, and the engagement
   rate is engagements per 100 impressions, as LinkedIn counts them for a page.
+- The number of posts counts every post in the export.
 - A post is shown by its date and figures only. Its title, link and author are
   never read from the file.
 - The followers and visitors exports of a page are not read yet.
@@ -387,7 +400,7 @@ This writes `output/linkedin-<page name>-2026-dark.gif`. The screens show:
 | Intro | `description`, `name`, `photo` |
 | Intro and over the year | `impressions` |
 | Over the year | `clicks`, `comments`, `monthly-engagements`, `reactions`, `reposts` |
-| In detail | `best-day`, `daily-average`, `engagement-rate`, `monthly-impressions`, `top-posts`, `weekday-impressions` |
+| In detail | `best-day`, `daily-average`, `engagement-rate`, `monthly-impressions`, `posts`, `top-posts`, `weekday-impressions` |
 | All | `period` (the footer) |
 
 ## Options

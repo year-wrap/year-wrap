@@ -68,6 +68,7 @@ GITHUB_BLOCKS = (
     "top-repositories",
     "topics",
     "weekday-contributions",
+    "workplace",
 )
 # Kept in step with year_wrap.github.repo_present.BLOCKS, for the same reason.
 REPOSITORY_BLOCKS = (
@@ -108,6 +109,7 @@ PAGE_BLOCKS = (
     "name",
     "period",
     "photo",
+    "posts",
     "reactions",
     "reposts",
     "top-posts",

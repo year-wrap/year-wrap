@@ -22,6 +22,7 @@ BLOCKS = (
     "name",
     "period",
     "photo",
+    "posts",
     "reactions",
     "reposts",
     "top-posts",
@@ -102,6 +103,14 @@ def build(content: Content, options: Options) -> Review:
     if shown("best-day"):
         label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
         tiles.append(Tile("trophy", label, impressions[best]))
+    # Every post of the export, whether or not anyone saw it.
+    posts = len(content.posts or ())
+    if wanted("posts"):
+        if posts:
+            blocks.add("posts")
+            tiles.append(Tile("file-text", "posts", posts))
+        else:
+            skipped.append(("posts", "no post in the export"))
 
     per_division = tuple(sum(impressions[index] for index in positions) for _, positions in parts)
     charts = []
@@ -174,6 +183,7 @@ def build(content: Content, options: Options) -> Review:
             "impressions": total,
             "impressions_per_day": average,
             "impressions_sponsored": sponsored,
+            "posts": posts,
             "reactions": sum(day.reactions for day in days),
             "reposts": sum(day.reposts for day in days),
         },
@@ -211,4 +221,5 @@ def build(content: Content, options: Options) -> Review:
         topics=(),
         totals=tuple(totals),
         warnings=(),
+        workplace=None,
     )

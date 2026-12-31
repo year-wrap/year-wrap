@@ -714,7 +714,9 @@ def test_intro_is_laid_out_alike_whatever_the_text_and_the_source(standard: Path
     linkedin = report_for(standard, dataclasses.replace(EVERYTHING, description="One line"))
     github = github_present.build(
         github_reader.read(standard.with_name("github.json")),
-        github_present.Options(description="Two lines of text " * 8, photo=True),
+        github_present.Options(
+            description="Two lines of text " * 8, hidden=frozenset({"workplace"}), photo=True
+        ),
     )
     without = report_for(standard, dataclasses.replace(EVERYTHING, description=None))
     photo = make_photo()
@@ -727,6 +729,28 @@ def test_intro_is_laid_out_alike_whatever_the_text_and_the_source(standard: Path
         )
     }
     assert len(layouts) == 1
+
+
+def test_a_workplace_adds_one_line_under_the_name(standard: Path) -> None:
+    contributions = github_reader.read(standard.with_name("github.json"))
+    photo = make_photo()
+    plain, placed = (
+        Card(
+            github_present.build(
+                contributions, github_present.Options(hidden=frozenset(hidden), photo=True)
+            ),
+            INTRO,
+            photo,
+        )
+        for hidden in ({"workplace"}, set())
+    )
+    assert plain.frame().tobytes() != placed.frame().tobytes()
+    grown = [
+        after.height - before.height
+        for before, after in zip(plain._blocks, placed._blocks, strict=True)
+    ]
+    assert grown == [0, render._WORKPLACE_PITCH, 0, 0]
+    assert_edges_clear(placed.frame())
 
 
 @pytest.mark.parametrize("theme", sorted(render.THEMES))

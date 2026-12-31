@@ -149,6 +149,8 @@ _TILE_HEIGHT = 104
 _TILE_ICON = 30
 # More tiles than this are set in two rows.
 _TILES_PER_ROW = 5
+# From the baseline of the name down to that of the workplace.
+_WORKPLACE_PITCH = 48
 
 type Painter = Callable[[ImageDraw.ImageDraw, int, float], None]
 
@@ -561,7 +563,7 @@ class Card:
             (WIDTH / 2, HEIGHT - _FOOTER_MARGIN),
             f"{self._review.title} \N{BULLET} {SITE}",
             anchor="ms",
-            fill=self._theme.accent,
+            fill=self._theme.muted,
             font=_font(22, 700),
         )
 
@@ -571,9 +573,9 @@ class Card:
         if self._page == INTRO:
             if review.photo and self._photo is not None:
                 blocks.append(self._photo_block(self._photo))
-            if review.name:
-                blocks.append(self._name(review.name))
-            if review.name or review.description or review.counter is not None:
+            if review.name or review.workplace:
+                blocks.append(self._name(review.name or "", review.workplace))
+            if review.name or review.workplace or review.description or review.counter is not None:
                 # Kept even when empty, so the screen is laid out alike
                 # whatever the source and the length of the text.
                 blocks.append(self._description(review.description or ""))
@@ -708,21 +710,33 @@ class Card:
 
         return _Block(height=36 + (DESCRIPTION_LINES - 1) * _DESCRIPTION_PITCH, paint=paint)
 
-    def _name(self, name: str) -> _Block:
+    def _name(self, name: str, workplace: str | None = None) -> _Block:
+        """The name, with the workplace on a line of its own under it."""
         font = _font(52, 700)
+        workplace_font = _font(30, 700)
 
         def paint(draw: ImageDraw.ImageDraw, top: int, _moment: float) -> None:
-            _text(
-                draw,
-                (WIDTH / 2, top + 46),
-                fit(name, font, _INNER),
-                anchor="ms",
-                fill=self._theme.text,
-                font=font,
-            )
+            if name:
+                _text(
+                    draw,
+                    (WIDTH / 2, top + 46),
+                    fit(name, font, _INNER),
+                    anchor="ms",
+                    fill=self._theme.text,
+                    font=font,
+                )
+            if workplace:
+                _text(
+                    draw,
+                    (WIDTH / 2, top + 46 + _WORKPLACE_PITCH),
+                    fit(workplace, workplace_font, _INNER),
+                    anchor="ms",
+                    fill=self._theme.muted,
+                    font=workplace_font,
+                )
 
         # The room under the name keeps the description clear of it.
-        return _Block(height=72, paint=paint)
+        return _Block(height=72 + (_WORKPLACE_PITCH if workplace else 0), paint=paint)
 
     def _counter(self, counter: Tile) -> _Block:
         """The headline figure, counting up, on the intro screen."""

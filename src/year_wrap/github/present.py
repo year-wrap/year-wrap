@@ -31,6 +31,7 @@ BLOCKS = (
     "top-repositories",
     "topics",
     "weekday-contributions",
+    "workplace",
 )
 BRAND = "GitHub"
 MAX_LANGUAGES = 5
@@ -81,6 +82,8 @@ def build(contributions: Contributions, options: Options) -> Review:
         shown("name")
     if description:
         shown("description")
+    if contributions.company:
+        shown("workplace")
     if options.photo:
         shown("photo")
     if options.topics:
@@ -264,6 +267,7 @@ def build(contributions: Contributions, options: Options) -> Review:
         topics=options.topics if "topics" in blocks else (),
         totals=tuple(totals),
         warnings=tuple(warnings),
+        workplace=contributions.company if "workplace" in blocks else None,
     )
 
 

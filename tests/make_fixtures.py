@@ -328,6 +328,7 @@ def github_document(
             "viewer": {
                 "avatarUrl": "https://avatars.example/u/1?v=4",
                 "bio": "Maintainer of sample repositories. Writes about example things.",
+                "company": "Sample Works",
                 "contributionsCollection": {
                     "commitContributionsByRepository": by_repository(400, everywhere),
                     "contributionCalendar": {"totalContributions": total, "weeks": weeks},
