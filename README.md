@@ -17,6 +17,10 @@ URL](#a-photo-from-a-url).
 This project is not affiliated with, endorsed by or connected to GitHub or
 LinkedIn. The names are used only to say where the data comes from.
 
+The project site, <https://year-wrap.github.io>, shows an example of each card.
+Its source is in
+[year-wrap/year-wrap.github.io](https://github.com/year-wrap/year-wrap.github.io).
+
 ## What it does
 
 The animation plays three screens:
@@ -376,8 +380,9 @@ input/github-profile-2026.json` works as it stands.
 
 The files go to `output/`, or to a directory you name after the input file:
 `year-wrap github-profile github-profile-2026.json cards`. They are named
-`<source>-<year>-<theme>.gif`, with `.json` for the summary. The year is the one
-the period ends in. The names never include yours. Existing files are not
+`<source>-<name>-<year>-<theme>.gif`, with `.json` for the summary: the source
+is `github` or `linkedin`, the name is the one on the card in lower case with
+hyphens, and the year is the one the period ends in. Existing files are not
 overwritten without `--force`.
 
 Exit codes: 0 success, 1 the input file cannot be used, 2 the options cannot.
@@ -426,7 +431,8 @@ looks the same wherever it appears; the JSON summary has the exact figures. A
 figure too wide for its place is set in a smaller size, never cut off.
 
 Charts are per calendar month when the period is longer than 92 days, and per
-week otherwise; the `monthly-` blocks keep their names either way. The
+week otherwise; the JSON summary names the `monthly-` blocks the same either
+way. The
 tallest bar of a chart has the full color and carries its value. The
 cumulative curve is smoothed between points that are exact. The engagement
 rate is engagements per 100 impressions, rounded half up to one decimal. The
@@ -544,7 +550,8 @@ LinkedIn:
   or dates may differ.
 - English exports only. Other languages need the header labels from
   `year-wrap schema`.
-- Personal profiles only, not company pages.
+- A profile card is for a personal profile. A company page has a card of its
+  own, made from a different export: see [LinkedIn page](#linkedin-page).
 - **Likes and comments are not drawn.** The export has one combined engagements
   figure per day. It splits reactions from comments only for the few most recent
   posts.
