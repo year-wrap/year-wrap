@@ -6,7 +6,7 @@ animation, in which numbers count up and the chart draws in.
 
 import itertools
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from PIL import Image, ImageDraw
 
@@ -19,6 +19,7 @@ from year_wrap.paint import text as _text
 from year_wrap.review import Chart, Curve, Ranking, Review, Shares, Table, Tile
 from year_wrap.text import (
     abbreviate,
+    abbreviate_toward,
     format_percent,
 )
 
@@ -72,6 +73,24 @@ THEMES = {
         text=(25, 25, 25),
     ),
 }
+
+# The main colors a card can be drawn in: the accent on the dark ground, then
+# on the light one, where it is deeper to stand out as well.
+COLORS = {
+    "blue": {"dark": (56, 139, 253), "light": (9, 105, 218)},
+    "green": {"dark": THEMES["dark"].accent, "light": THEMES["light"].accent},
+    "orange": {"dark": (240, 136, 62), "light": (188, 76, 0)},
+    "pink": {"dark": (247, 120, 186), "light": (191, 57, 137)},
+    "purple": {"dark": (163, 113, 247), "light": (130, 80, 223)},
+    "teal": {"dark": (45, 200, 180), "light": (13, 132, 120)},
+}
+DEFAULT_COLOR = "green"
+# The least contrast a main color may have with the ground, as WCAG counts
+# it: below this, figures drawn in it are hard to read.
+MIN_CONTRAST = 3.0
+# How much of the main color is in the fill under a curve and in the bars
+# beside the tallest one; the rest is the ground.
+_TINTS = {"dark": (0.26, 0.6), "light": (0.2, 0.58)}
 
 DESCRIPTION_LINES = 2
 ELLIPSIS = "\N{HORIZONTAL ELLIPSIS}"
@@ -129,6 +148,8 @@ _PHOTO_RING = 8
 _INNER = WIDTH - 2 * _MARGIN
 # The blocks of an intro with a photo, a name and a counter.
 _INTRO_BLOCKS = 4
+# The most curves that stand side by side in one row.
+_CURVES_BESIDE = 3
 # The height of the curves that stand side by side.
 _SIDE_CURVE = 96
 _SIDE_LABEL = 16
@@ -137,7 +158,11 @@ _SMALLEST_LABEL = 16
 # A curve passes through its running total every this many days.
 _SMOOTH_DAYS = 7
 # Figures are measured at this many steps of their count-up.
-_STEPS = 48
+# The share of the motion a section waits for the one above it, and the most
+# that the last section of a screen waits.
+_STAGGER = 0.15
+_STAGGER_MOST = 0.4
+_STEPS = 80
 _TILE_GAP = 20
 _TILE_HEIGHT = 104
 _TILE_ICON = 30
@@ -170,6 +195,19 @@ def _ease(progress: float) -> float:
 
 def _local(moment: float, start: float, end: float) -> float:
     return min(1.0, max(0.0, (moment - start) / (end - start)))
+
+
+def _staggered(moment: float, index: int, count: int) -> float:
+    """The moment of one section of a screen whose sections start in turn.
+
+    The sections move from the top down, each a little after the one above, so
+    that the eye can follow them. They overlap: one that waited for the last
+    to finish would have to hurry. All of them are finished at the end.
+    """
+    if count < 2:
+        return moment
+    wait = min(_STAGGER, _STAGGER_MOST / (count - 1))
+    return _local(moment, wait * index, 1 - wait * (count - 1 - index))
 
 
 def _counted(final: int, moment: float, start: float, end: float) -> int:
@@ -438,6 +476,54 @@ def _fitting(texts: Iterable[str], size: int, weight: int, width: float) -> Font
     return _font(size, weight)
 
 
+def colored(theme: str, color: str) -> Theme:
+    """The colors of ``theme`` with ``color`` as the main one.
+
+    ``color`` is the name of one of ``COLORS`` or a hex code such as
+    ``#8250df``. A ``ValueError`` says why a color cannot be used.
+    """
+    base = THEMES[theme]
+    if color == DEFAULT_COLOR:
+        return base
+    if color in COLORS:
+        accent = COLORS[color][theme]
+    else:
+        digits = color.removeprefix("#")
+        if len(digits) != 6 or any(digit not in "0123456789abcdefABCDEF" for digit in digits):
+            raise ValueError("the color is not a known name or a hex code such as #8250df")
+        accent = (int(digits[0:2], 16), int(digits[2:4], 16), int(digits[4:6], 16))
+        if _contrast(accent, base.ground) < MIN_CONTRAST:
+            raise ValueError(f"the color is too close to the background of the {theme} theme")
+    deep, quiet = _TINTS[theme]
+    return replace(
+        base,
+        accent=accent,
+        accent_deep=_mixed(base.ground, accent, deep),
+        quiet=_mixed(base.ground, accent, quiet),
+    )
+
+
+def _mixed(ground: Color, color: Color, share: float) -> Color:
+    red, green, blue = (
+        round(low + (high - low) * share) for low, high in zip(ground, color, strict=True)
+    )
+    return red, green, blue
+
+
+def _contrast(one: Color, other: Color) -> float:
+    """The contrast ratio of two colors, from 1 (the same) to 21."""
+
+    def luminance(color: Color) -> float:
+        parts = [
+            part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4
+            for part in (value / 255 for value in color)
+        ]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+    lighter, darker = sorted((luminance(one), luminance(other)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
 def change(value: int, previous: int | None) -> str | None:
     """How ``value`` compares with ``previous``: a change in percent with its sign.
 
@@ -470,7 +556,7 @@ class Card:
     def __init__(self, review: Review, page: str, photo: Image.Image | None = None) -> None:
         if page not in PAGES:
             raise ValueError(page)
-        self._theme = THEMES[review.theme]
+        self._theme = colored(review.theme, review.color)
         self._page = page
         self._photo = _round_photo(photo) if photo is not None else None
         self._review = review
@@ -519,8 +605,12 @@ class Card:
         # The photo is pasted onto the image, which a drawing context cannot do.
         self._canvas = image
         draw = ImageDraw.Draw(image)
-        for block, top in zip(self._blocks, self._positions, strict=True):
-            block.paint(draw, top, moment)
+        count = len(self._blocks)
+        for index, (block, top) in enumerate(zip(self._blocks, self._positions, strict=True)):
+            # The intro has one figure that moves. The other screens have
+            # several sections, which start one after the other.
+            local = moment if self._page == INTRO else _staggered(moment, index, count)
+            block.paint(draw, top, local)
         self._paint_footer(draw)
         return image
 
@@ -574,10 +664,12 @@ class Card:
             blocks.append(self._side_curves(list(review.curves)))
         if review.charts:
             blocks.append(self._breakdown(list(review.charts)))
+        lists = []
         if review.shares is not None and review.shares.rows and review.side_last:
-            blocks.append(self._shares(review.shares))
+            lists.append(self._shares(review.shares))
         if review.ranking is not None and review.ranking.rows:
-            blocks.append(self._ranking(review.ranking))
+            lists.append(self._ranking(review.ranking))
+        blocks.extend(reversed(lists) if review.ranking_first else lists)
         if review.table is not None and review.table.rows:
             blocks.append(self._table(review.table))
         return blocks
@@ -709,7 +801,7 @@ class Card:
 
         def figure(moment: float) -> str:
             counted = _counted(counter.value, moment, 0.0, 0.8)
-            return abbreviate(counted, locale)
+            return abbreviate_toward(counted, counter.value, locale)
 
         figures = {figure(moment) for moment in _moments()}
         size = 280
@@ -724,7 +816,7 @@ class Card:
         label = f"{counter.label} in {self._review.years}"
 
         def paint(draw: ImageDraw.ImageDraw, top: int, moment: float) -> None:
-            _steady(draw, center, top + 210, figure(moment), font, self._theme.text)
+            _steady(draw, center, top + 210, figure(moment), font, self._theme.accent)
             _text(
                 draw,
                 (WIDTH / 2, top + 274),
@@ -758,7 +850,8 @@ class Card:
 
         def figure(moment: float) -> str:
             # The figure counts along with the curve below it.
-            return abbreviate(panel.totals[self._revealed(moment) - 1], locale)
+            reached = panel.totals[self._revealed(moment) - 1]
+            return abbreviate_toward(reached, panel.totals[-1], locale)
 
         font = _fitting(
             (figure(moment) for moment in _moments()),
@@ -815,8 +908,14 @@ class Card:
         return _Block(flex=(160, 240, 420, 780), height=_CURVE_TOP + 50, paint=paint)
 
     def _side_curves(self, curves: list[Curve]) -> _Block:
-        """Smaller cumulative curves side by side, sharing the width."""
-        width = (_INNER - _TILE_GAP * (len(curves) - 1)) / len(curves)
+        """Smaller cumulative curves side by side, sharing the width.
+
+        More than three stand two in a row.
+        """
+        beside = len(curves) if len(curves) <= _CURVES_BESIDE else 2
+        width = (_INNER - _TILE_GAP * (beside - 1)) / beside
+        row = _CURVE_TOP + _SIDE_CURVE + _SIDE_LABEL + 30
+        rows = -(-len(curves) // beside)
         painters = [
             self._curve_panel(curve, width, figure_size=34, label_size=_SIDE_LABEL, weight=3)
             for curve in curves
@@ -824,10 +923,10 @@ class Card:
 
         def paint(draw: ImageDraw.ImageDraw, top: int, moment: float) -> None:
             for index, painter in enumerate(painters):
-                left = _MARGIN + round(index * (width + _TILE_GAP))
-                painter(draw, left, top, _SIDE_CURVE, moment)
+                left = _MARGIN + round(index % beside * (width + _TILE_GAP))
+                painter(draw, left, top + index // beside * (row + _TILE_GAP), _SIDE_CURVE, moment)
 
-        return _Block(height=_CURVE_TOP + _SIDE_CURVE + _SIDE_LABEL + 30, paint=paint)
+        return _Block(height=rows * row + (rows - 1) * _TILE_GAP, paint=paint)
 
     def _scale(self) -> list[tuple[int, int, str]]:
         """The scale under the cumulative curves: first day, last day, label.
@@ -1004,8 +1103,10 @@ class Card:
         locale = self._review.locale
 
         def figure(tile: Tile, moment: float) -> str:
-            counted = _counted(tile.value, moment, 0.0, 0.6)
-            return format_percent(counted, locale) if tile.percent else abbreviate(counted, locale)
+            counted = _counted(tile.value, moment, 0.0, 0.8)
+            if tile.percent:
+                return format_percent(counted, locale)
+            return abbreviate_toward(counted, tile.value, locale)
 
         # A tile with an earlier figure shows the change where its icon would be.
         change_font = _font(20, 700)
@@ -1095,7 +1196,11 @@ class Card:
             bold, plain = _font(size, 700), _font(size)
             return [
                 [
-                    (abbreviate(_counted(value, moment, starts, ends), locale), bold, theme.text),
+                    (
+                        abbreviate_toward(_counted(value, moment, starts, ends), value, locale),
+                        bold,
+                        theme.text,
+                    ),
                     (unit, plain, theme.muted),
                 ]
                 for value, unit in rows[index].figures

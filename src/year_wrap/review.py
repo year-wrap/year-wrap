@@ -143,6 +143,11 @@ class Review:
     warnings: tuple[str, ...]
     # Where the person works, under the name on the first screen.
     workplace: str | None
+    # The main color: one of the named ones, or a hex code. It is set where
+    # the card is written, whatever the source, so it comes last with a default.
+    color: str = "green"
+    # Whether the ranking is drawn above the shares on the third screen.
+    ranking_first: bool = False
 
     @property
     def period(self) -> tuple[date, date]:

@@ -786,3 +786,18 @@ def test_top_posts_separators_are_centered_and_in_one_line(
     # A dot stays where it is while the figures count up.
     for moment in (0.0, 0.4, 0.8):
         assert [center for center, _, _ in dots(moment)] == [center for center, _, _ in final]
+
+
+def test_sections_start_from_the_top_down_and_finish_together() -> None:
+    for count in (1, 2, 3, 6):
+        for index in range(count):
+            moments = [render._staggered(step / 20, index, count) for step in range(21)]
+            assert moments[0] == 0.0 and moments[-1] == 1.0
+            assert moments == sorted(moments)
+        # Halfway, a section is never ahead of the one above it, and the
+        # first is ahead of the last.
+        halfway = [render._staggered(0.5, index, count) for index in range(count)]
+        assert halfway == sorted(halfway, reverse=True)
+        assert count == 1 or halfway[0] > halfway[-1]
+        # The last section has started well before the first has finished.
+        assert render._staggered(0.45, count - 1, count) > 0.0

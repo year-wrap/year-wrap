@@ -58,6 +58,8 @@ class Project:
     # The commits of the year before, for its contributors, or None when the
     # file has none. Only their days and authors are read.
     commits_before: tuple[Commit, ...] | None
+    # The day the repository was made, or None when the file does not say.
+    created: date | None
     description: str | None
     # The day each fork was made, or None when the file has no forks.
     forks: tuple[date, ...] | None
@@ -106,7 +108,7 @@ def read(path: Path) -> Project:
     return parse(_documents(text))
 
 
-def _documents(text: str) -> list[object]:
+def _documents(text: str, kind: str = "repository") -> list[object]:
     """Split a file of JSON documents written one after another."""
     decoder = json.JSONDecoder()
     documents: list[object] = []
@@ -121,19 +123,25 @@ def _documents(text: str) -> list[object]:
             # With --slurp the pages come as one list.
             documents.extend(document if isinstance(document, list) else [document])
             if len(documents) > MAX_PAGES:
-                raise InputError("repository file has too many answers")
+                raise InputError(f"{kind} file has too many answers")
     except ValueError:
         # The error of the JSON parser may quote the file, so it is dropped.
-        raise InputError("repository file is not readable JSON") from None
+        raise InputError(f"{kind} file is not readable JSON") from None
     return documents
 
 
-def parse(documents: list[object]) -> Project:
-    """Parse the decoded answers of a repository file."""
+def parse(documents: list[object], *, within: bool = False) -> Project:
+    """Parse the decoded answers of a repository file.
+
+    ``within`` is for one repository among those of an organization, which may
+    have no commits in the period, or no default branch at all, and whose
+    lists are saved only when something of the year is in them.
+    """
     commits: list[Commit] = []
     commits_before: list[Commit] | None = None
     commits_stated: int | None = None
     counts: dict[str, int] = {}
+    created: date | None = None
     description: str | None = None
     forks: list[date] | None = None
     issues: list[date] | None = None
@@ -161,7 +169,8 @@ def parse(documents: list[object]) -> Project:
 
         repository = _field(root, "repository")
         if not isinstance(repository, dict):
-            if isinstance(nodes_before, list):
+            # An empty repository has no history in the year before either.
+            if isinstance(_field(root, "previous"), dict):
                 continue
             raise InputError(_EXPECTED)
 
@@ -171,7 +180,10 @@ def parse(documents: list[object]) -> Project:
                 raise InputError("repository file: the answers are about different repositories")
             name = stated
             description = _text(_field(repository, "description")) or description
-            private = _field(repository, "isPrivate") is not False
+            if _field(repository, "createdAt") is not None:
+                created = _moment(_field(repository, "createdAt"), "createdAt")
+            # Public once one answer says so: not every answer says either.
+            private = private and _field(repository, "isPrivate") is not False
 
         history = _field(_field(_field(repository, "defaultBranchRef"), "target"), "history")
         nodes = _field(history, "nodes")
@@ -231,25 +243,26 @@ def parse(documents: list[object]) -> Project:
             if value is not None:
                 counts[key] = _count(value, key)
 
-    if name is None or not seen_history:
+    if name is None or not (seen_history or within):
         raise InputError(_EXPECTED)
-    if not commits:
+    if not (commits or within):
         raise InputError("repository file: no commits in the period")
-    if issues is None or pull_requests is None:
+    if (issues is None or pull_requests is None) and not within:
         raise InputError(_NO_ACTIVITY)
     return Project(
         commits=tuple(commits),
         commits_before=tuple(commits_before) if commits_before is not None else None,
         commits_stated=commits_stated,
+        created=created,
         description=description,
         forks=tuple(forks) if forks is not None else None,
-        issues=tuple(issues),
+        issues=tuple(issues or ()),
         issues_closed=counts.get("issuesClosed"),
         issues_closed_before=counts.get("issuesClosedBefore"),
         languages=languages,
         name=name,
         private=private,
-        pull_requests=tuple(pull_requests),
+        pull_requests=tuple(pull_requests or ()),
         pull_requests_merged=counts.get("pullRequestsMerged"),
         pull_requests_merged_before=counts.get("pullRequestsMergedBefore"),
         releases=releases,

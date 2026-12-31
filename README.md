@@ -25,12 +25,23 @@ year-wrap github-profile github-profile-2026.json
 year-wrap github-script | sh -s -- repository OWNER/NAME 2026
 year-wrap github-repository github-repository-OWNER-NAME-2026.json
 
+year-wrap github-script | sh -s -- organization NAME 2026
+year-wrap github-organization github-organization-NAME-2026.json
+
 # LinkedIn: press "Export" in your content analytics.
 year-wrap linkedin-profile "AggregateAnalytics_Jane Doe_2026-01-01_2026-12-31.xlsx"
 year-wrap linkedin-page page-content.xlsx --name "Your Page"
 ```
 
 The GIF is written to `output/`. Every command lists its options with `--help`.
+
+An organization card adds up the public repositories of the organization. To
+try it on a few of them first, name them after the year:
+`organization NAME 2026 FIRST SECOND`.
+
+Every card takes `--theme dark` or `light`, and `--color` for the main color
+of its charts and figures: `blue`, `green`, `orange`, `pink`, `purple`, `teal`,
+or a hex code such as `#8250df`.
 
 In a checkout of this repository, keep your data files in `input/`: git ignores
 that directory, so they cannot be committed by accident.

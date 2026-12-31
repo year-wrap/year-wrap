@@ -170,6 +170,7 @@ def test_summary(build: Build, tmp_path: Path) -> None:
         "blocks",
         "bucket_kind",
         "buckets",
+        "color",
         "locale",
         "period",
         "schema_version",
@@ -425,6 +426,59 @@ def test_theme_option(standard: Path, tmp_path: Path) -> None:
         assert json.loads(summary)["theme"] == expected
     assert files["default"] == files["dark"] != files["light"]
     assert cli.THEMES == tuple(sorted(__import__("year_wrap.render").render.THEMES))
+
+
+def test_color_option(standard: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from year_wrap import render
+
+    assert cli.COLORS == tuple(sorted(render.COLORS))
+    files = {}
+    for name, arguments in (
+        ("default", []),
+        ("green", ["--color", "green"]),
+        ("purple", ["--color", "Purple"]),
+        # A color of the user's own, with the number sign or without it.
+        ("own", ["--color", "#C2410C"]),
+        ("bare", ["--color", "c2410c"]),
+    ):
+        assert run("linkedin-profile", standard, tmp_path / name, "--summary", *arguments) == 0
+        files[name] = (tmp_path / name / "linkedin-2026-dark.gif").read_bytes()
+        summary = json.loads((tmp_path / name / "linkedin-2026-dark.json").read_text())
+        expected = {"default": "green", "own": "#c2410c", "bare": "#c2410c"}.get(name, name)
+        assert summary["color"] == expected
+    assert files["default"] == files["green"]
+    assert files["own"] == files["bare"]
+    assert len({files["green"], files["purple"], files["own"]}) == 3
+
+    # Not a color, and one that cannot be read on the ground of the theme.
+    capsys.readouterr()
+    assert run("linkedin-profile", standard, tmp_path / "bad", "--color", "greenish") == 2
+    assert "hex code" in capsys.readouterr().err
+    assert run("linkedin-profile", standard, tmp_path / "bad", "--color", "#1c1f23") == 2
+    assert "too close to the background of the dark theme" in capsys.readouterr().err
+    assert (
+        run(
+            "linkedin-profile", standard, tmp_path / "bad", "--color", "#ffffee", "--theme", "light"
+        )
+        == 2
+    )
+    assert not (tmp_path / "bad").exists()
+
+
+def test_every_named_color_suits_both_themes() -> None:
+    from year_wrap import render
+
+    assert render.colored("dark", render.DEFAULT_COLOR) is render.THEMES["dark"]
+    for name, accents in render.COLORS.items():
+        assert sorted(accents) == sorted(render.THEMES)
+        for theme, base in render.THEMES.items():
+            made = render.colored(theme, name)
+            assert made.accent == accents[theme]
+            assert render._contrast(made.accent, base.ground) >= render.MIN_CONTRAST
+            # Only the main color and its tints change.
+            assert (made.ground, made.surface, made.text) == (base.ground, base.surface, base.text)
+            if name != render.DEFAULT_COLOR:
+                assert made.accent_deep != base.accent_deep and made.quiet != base.quiet
 
 
 def test_files_are_named_after_the_year_and_the_theme(

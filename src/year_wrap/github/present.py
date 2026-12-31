@@ -43,7 +43,7 @@ SUMMARY_SCHEMA_VERSION = "1"
 class Options:
     """What the user asked for."""
 
-    # Replaces the bio in the file.
+    # Replaces the bio in the file; empty for no line at all.
     description: str | None = None
     locale: str = DEFAULT_LOCALE
     # Replaces the name in the file.
@@ -67,7 +67,7 @@ def build(contributions: Contributions, options: Options) -> Review:
 
     # The name and the bio come from the file unless the user typed others.
     name = options.name or contributions.name or contributions.login
-    description = options.description or contributions.bio
+    description = contributions.bio if options.description is None else options.description
     if name:
         blocks.add("name")
     if description:

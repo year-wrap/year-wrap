@@ -11,6 +11,7 @@ from year_wrap.text import (
     LOCALES,
     MONTHS,
     abbreviate,
+    abbreviate_toward,
     counted,
     detect,
     format_count,
@@ -133,3 +134,20 @@ def test_negative_numbers_keep_their_sign() -> None:
 )
 def test_a_count_of_one_takes_the_singular(number: int, expected: str) -> None:
     assert counted(number, "repo", "repos") == expected
+
+
+def test_a_count_on_its_way_up_keeps_the_shape_of_the_final() -> None:
+    # The unit of the final figure all the way, and always a decimal.
+    assert abbreviate_toward(0, 174_600, EN) == "0.0k"
+    assert abbreviate_toward(999, 174_600, EN) == "1.0k"
+    assert abbreviate_toward(100_000, 174_600, EN) == "100.0k"
+    assert abbreviate_toward(999_949, 1_200_000, EN) == "1.0M"
+    german = LOCALES["de"]
+    assert abbreviate_toward(4_500, 25_200_000, german) == f"0,0{german.compact[1]}"
+    assert abbreviate_toward(-500, -3_456, EN) == "-0.5k"
+    # The final figure is written as anywhere else, and small ones in full.
+    assert abbreviate_toward(12_000, 12_000, EN) == abbreviate(12_000, EN) == "12k"
+    assert abbreviate_toward(57, 902, EN) == "57"
+    # It never gets shorter on the way.
+    shapes = [len(abbreviate_toward(value, 174_600, EN)) for value in range(0, 174_600, 37)]
+    assert shapes == sorted(shapes)

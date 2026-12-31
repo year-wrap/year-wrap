@@ -10,10 +10,10 @@ from year_wrap.render import GROWTH, HEIGHT, INTRO, STATS, WIDTH, Card, Theme
 
 type Box = tuple[int, int, int, int]
 
-FRAME_MS = 40
+FRAME_MS = 30
 # How long each finished card stays on screen: longer the more there is to read.
 HOLD_MS = {GROWTH: 4000, INTRO: 2500, STATS: 5000}
-MOTION_FRAMES = 48
+MOTION_FRAMES = 80
 # Shades kept between a color and what it is drawn on, for smooth edges.
 _SHADES = 6
 

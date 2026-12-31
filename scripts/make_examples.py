@@ -19,9 +19,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from make_fixtures import FIXTURES, page_grids, save  # noqa: E402
 
+from year_wrap.github import org_present, org_reader, repo_present, repo_reader  # noqa: E402
 from year_wrap.github import present as github_present  # noqa: E402
 from year_wrap.github import reader as github_reader  # noqa: E402
-from year_wrap.github import repo_present, repo_reader  # noqa: E402
 from year_wrap.linkedin import aggregate, page_present, page_reader, reader  # noqa: E402
 from year_wrap.linkedin.present import present  # noqa: E402
 from year_wrap.render import HEIGHT, PAGES, WIDTH, Card  # noqa: E402
@@ -49,6 +49,9 @@ def reviews(theme: str, scratch: Path) -> dict[str, Review]:
                     theme=theme,
                 ),
             )
+        ),
+        "organization": org_present.build(
+            org_reader.read(FIXTURES / "organization.json"), org_present.Options(theme=theme)
         ),
         "page": page_present.build(
             page_reader.read(page),

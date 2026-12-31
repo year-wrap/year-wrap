@@ -1,5 +1,5 @@
 ---
-description: Make a year-in-review animation (one GIF in three screens: intro, a cumulative curve of the year, details) by running the offline year-wrap CLI on a file the user obtained themselves. Four kinds of card: a person's LinkedIn creator analytics export, a LinkedIn page's content export, a person's GitHub contributions, or one GitHub repository. Use when the user asks for a year card, a year in review, a wrap or a recap image from their LinkedIn analytics or their GitHub activity, or for a repository or a LinkedIn page.
+description: Make a year-in-review animation (one GIF in three screens: intro, a cumulative curve of the year, details) by running the offline year-wrap CLI on a file the user obtained themselves. Five kinds of card: a person's LinkedIn creator analytics export, a LinkedIn page's content export, a person's GitHub contributions, one GitHub repository, or the repositories of one GitHub organization. Use when the user asks for a year card, a year in review, a wrap or a recap image from their LinkedIn analytics or their GitHub activity, or for a repository, a GitHub organization or a LinkedIn page.
 name: year-wrap
 ---
 
@@ -41,6 +41,7 @@ too, such as `linkedin-jane-example-2026-dark.gif`.
 | The content export of a LinkedIn page they administer | `linkedin-page` | LinkedIn page |
 | A JSON file of their own GitHub contributions | `github-profile` | GitHub |
 | A JSON file about one GitHub repository | `github-repository` | GitHub repository |
+| A JSON file about the repositories of a GitHub organization | `github-organization` | GitHub organization |
 
 If it is not clear which one they want, ask. The steps below are written for
 the first; the others differ only in the command and its options.
@@ -88,11 +89,13 @@ Never install anything else, and never upgrade the tool unless the user asks.
 
 | Option | Effect |
 | --- | --- |
+| `--color NAME_OR_HEX` | Main color of the charts and figures: `blue`, `green` (default), `orange`, `pink`, `purple`, `teal`, or a hex code such as `#8250df` |
 | `--demographics` | Draw who saw the posts (top job title, industry, company size) |
 | `--description TEXT` | Draw a line about the user under the name (160 characters at most) |
 | `--force` | Overwrite existing output files |
 | `--from YYYY-MM-DD`, `--to YYYY-MM-DD` | Draw part of the export |
 | `--locale CODE` | Number formats: `de`, `en`, `es`, `fr`, `pl`, `uk` (default: the system's) |
+| `--no-description` | GitHub cards only: draw no line under the name, not even the one in the file |
 | `--name TEXT` | Draw this name instead of the one in the export's file name |
 | `--photo PATH_OR_URL` | Draw the user's photo above the name, from a file or an `https` URL the user gives. Pass a URL only if the user typed it; never find one yourself |
 | `--summary` | Also write the totals as JSON, named like the animation |
@@ -112,9 +115,11 @@ python scripts/run.py github-profile FILE [OUTPUT_DIR] [options]
 script, and the GitHub CLI makes the requests. If they do not have it, show
 them that command and let them run it; do not run it yourself and do not read
 the file. It holds their contribution
-counts, private ones included. The options are `--description`, `--force`,
-`--locale`, `--name`, `--photo`, `--summary` and `--theme`, with the same
-meaning as above.
+counts, private ones included. The options are `--color`, `--description`,
+`--force`, `--locale`, `--name`, `--photo`, `--summary` and `--theme`, with
+the same meaning as above. `--no-description` leaves out the line
+under the name, which otherwise comes from the file; the repository and the
+organization cards take it too.
 
 ## GitHub repository
 
@@ -128,10 +133,33 @@ python scripts/run.py github-repository FILE [OUTPUT_DIR] [options]
 `year-wrap github-script | sh -s -- repository OWNER/NAME YEAR`, the same
 script. Show them that
 command and let them run it; do not run it yourself and do not read the file.
-The options are `--contributors`, `--description`, `--force`,
+The options are `--color`, `--contributors`, `--description`, `--force`,
 `--locale`, `--name`, `--photo`, `--summary` and `--theme`.
 `--contributors` names the five accounts with the most commits, which puts
 other people on the card: pass it only if the user asks for it.
+
+## GitHub organization
+
+A card about the repositories of one organization, added up:
+
+```sh
+python scripts/run.py github-organization FILE [OUTPUT_DIR] [options]
+```
+
+`FILE` is a JSON file the user saved with
+`year-wrap github-script | sh -s -- organization NAME YEAR`, the same
+script. It reads every public repository in which something happened in the
+year or the year before, forks left out, so a large organization takes a
+while. It waits when GitHub allows no more requests, and a run that was
+stopped goes on where it was when the same command is run again in the same
+directory. Repository names after the year limit it to those:
+`organization NAME YEAR FIRST SECOND`. Show them that command and let them run
+it; do not run it yourself and do not read the file.
+The options are `--color`, `--description`, `--force`, `--locale`, `--name`,
+`--photo`, `--summary` and `--theme`. The card lists the five repositories
+with the most contributions, and compares its figures with the year before.
+Only public repositories are on it: one that is not public is neither fetched
+nor counted, whatever the user's access. No person is named.
 
 ## LinkedIn page
 
@@ -142,9 +170,9 @@ python scripts/run.py linkedin-page EXPORT [OUTPUT_DIR] [options]
 ```
 
 `EXPORT` is the content export of the page, which the user saved as `.xlsx`
-(LinkedIn downloads `.xls`, which is not read). The options are
-`--description`, `--force`, `--locale`, `--name`, `--photo`,
-`--summary` and `--theme`. The export does not hold the name of the page: ask
+(LinkedIn downloads `.xls`, which is not read). The options are `--color`,
+`--description`, `--force`, `--locale`, `--name`, `--photo`, `--summary` and
+`--theme`. The export does not hold the name of the page: ask
 for it and pass `--name`.
 
 ## Errors

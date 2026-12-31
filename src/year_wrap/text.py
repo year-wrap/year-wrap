@@ -153,6 +153,30 @@ def abbreviate(number: int, locale: Locale) -> str:
     raise AssertionError
 
 
+def abbreviate_toward(number: int, final: int, locale: Locale) -> str:
+    """Format a count on its way up to ``final``, in the shape ``final`` will have.
+
+    A figure that counts up would change its shape as it goes: ``999`` gives
+    way to the shorter ``1k``, and ``12.9k`` to ``13k``. It is written in the
+    unit of the final figure all the way, with its decimal even when that is
+    zero (``0.9k``, ``13.0k``), so that it only ever grows. The final figure
+    itself is written as anywhere else.
+    """
+    if number == final or abs(final) < _UNITS[0]:
+        return abbreviate(number, locale)
+    if number < 0:
+        return f"-{abbreviate_toward(-number, -final, locale)}"
+    position = next(
+        position
+        for position, unit in enumerate(_UNITS)
+        if (abs(final) * 10 + unit // 2) // unit < 10_000 or position == len(_UNITS) - 1
+    )
+    unit = _UNITS[position]
+    tenths = (number * 10 + unit // 2) // unit
+    whole = format_count(tenths // 10, locale)
+    return f"{whole}{locale.decimal}{tenths % 10}{locale.compact[position]}"
+
+
 def counted(number: int, singular: str, plural: str) -> str:
     """Pick the word that follows a count: the singular for one, else the plural."""
     return singular if abs(number) == 1 else plural

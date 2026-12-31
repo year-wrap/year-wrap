@@ -52,7 +52,7 @@ class Options:
 
     # Whether to name the accounts with the most commits.
     contributors: bool = False
-    # Replaces the description in the file.
+    # Replaces the description in the file; empty for no line at all.
     description: str | None = None
     locale: str = DEFAULT_LOCALE
     # Replaces the name in the file.
@@ -71,28 +71,11 @@ def build(project: Project, options: Options) -> Review:
 
     def per_day(days: Iterable[date] | None) -> list[int] | None:
         """How many of ``days`` fall on each day of the period."""
-        if days is None:
-            return None
-        found = [0] * len(dates)
-        for day in days:
-            if day in position:
-                found[position[day]] += 1
-        return found
+        return None if days is None else _per_day(days, position)
 
-    # Contributions are what people did: their commits, the pull requests and
-    # issues they opened and the reviews they gave. Automation is left out.
     commits = len(project.commits)
-    kinds = {
-        "commits": per_day(
-            commit.day
-            for commit in project.commits
-            if not (commit.login and commit.login.endswith(_BOT))
-        ),
-        "issues_opened": per_day(project.issues),
-        "pull_requests_opened": per_day(project.pull_requests),
-        "reviews": per_day(project.reviews),
-    }
-    counts = [sum(day) for day in zip(*(found or () for found in kinds.values()), strict=True)]
+    kinds = contributions(project, dates)
+    counts = [sum(day) for day in zip(*kinds.values(), strict=True)]
     total = sum(counts)
     kind, parts = divide(dates)
 
@@ -101,7 +84,7 @@ def build(project: Project, options: Options) -> Review:
     absent = "not in the file; save it again with the commands in the README"
 
     name = options.name or project.name
-    description = options.description or project.description
+    description = project.description if options.description is None else options.description
     blocks.add("name")
     if description:
         blocks.add("description")
@@ -316,9 +299,7 @@ def build(project: Project, options: Options) -> Review:
             "commits": commits,
             "contributions": total,
             # How many of each kind the contributions are made of.
-            "contributions_by_kind": {
-                name: sum(found or ()) for name, found in sorted(kinds.items())
-            },
+            "contributions_by_kind": {name: sum(found) for name, found in sorted(kinds.items())},
             "contributors": len(by_login),
             "contributors_previous": contributors_before,
             "issues_closed": project.issues_closed,
@@ -361,6 +342,37 @@ def build(project: Project, options: Options) -> Review:
         warnings=tuple(warnings),
         workplace=None,
     )
+
+
+def contributions(project: Project, dates: tuple[date, ...]) -> dict[str, list[int]]:
+    """What people did on each of ``dates``, by kind.
+
+    Contributions are their commits, the pull requests and issues they opened
+    and the reviews they gave. Automation is left out.
+    """
+    position = {day: index for index, day in enumerate(dates)}
+    return {
+        "commits": _per_day(
+            (
+                commit.day
+                for commit in project.commits
+                if not (commit.login and commit.login.endswith(_BOT))
+            ),
+            position,
+        ),
+        "issues_opened": _per_day(project.issues, position),
+        "pull_requests_opened": _per_day(project.pull_requests, position),
+        "reviews": _per_day(project.reviews, position),
+    }
+
+
+def _per_day(days: Iterable[date], position: dict[date, int]) -> list[int]:
+    """How many of ``days`` fall on each day of the period."""
+    found = [0] * len(position)
+    for day in days:
+        if day in position:
+            found[position[day]] += 1
+    return found
 
 
 def _year_before(day: date) -> date:

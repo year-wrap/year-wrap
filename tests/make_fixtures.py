@@ -16,6 +16,7 @@ import random
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 from openpyxl import Workbook
 
@@ -552,6 +553,47 @@ def repository_documents(
     return documents
 
 
+def organization_documents(
+    *, days: int = 365, private: int | None = 1, repositories: int = 4, scale: int = 1
+) -> list[dict[str, object]]:
+    """Generate the answers GitHub gives to the organization queries of the script.
+
+    What the organization says of itself comes first, then the answers about
+    each repository, as ``repository_documents`` makes them. Each repository
+    is quieter than the one before it, the same people work in all of them,
+    and the one at ``private`` is private.
+    """
+    documents: list[dict[str, object]] = [
+        {
+            "data": {
+                "organization": {
+                    "description": "A sample organization for example things.",
+                    "login": "example-org",
+                    "name": "Example Organization",
+                }
+            }
+        },
+        # Written by the script: how far back the lists of stars and forks reach.
+        {"data": {"fetched": {"since": "2025-01-01", "until": "2026-12-31"}}},
+    ]
+    for index in range(repositories):
+        answers: list[Any] = repository_documents(
+            days=days // (index + 1), page=1_000, scale=scale, seed=20261231 + index
+        )
+        for answer in answers:
+            data = answer["data"]
+            described = data["repository"] if "repository" in data else data["previous"]
+            described["nameWithOwner"] = f"example-org/sample-repository-{index}"
+            if "description" in described:
+                # The first is older than the year, and the others were made in it.
+                made = date(2026, 2 * index, 10) if 0 < index < 7 else date(2024, 5, 1)
+                described["createdAt"] = f"{made.isoformat()}T09:30:00Z"
+            if "isPrivate" in described:
+                described["isPrivate"] = index == private
+        documents.extend(answers)
+    return documents
+
+
 PAGE_METRICS = (
     "Date",
     "Impressions (organic)",
@@ -686,6 +728,7 @@ def save_json(document: object, path: Path) -> None:
 COMMITTED_JSON = {
     "github.json": github_document(),
     "github-worst-case.json": github_document(scale=97_531, seed=7, start=date(2025, 12, 30)),
+    "organization.json": organization_documents(),
     # The pages as one list, which is what gh writes with --slurp.
     "repository.json": repository_documents(),
 }
