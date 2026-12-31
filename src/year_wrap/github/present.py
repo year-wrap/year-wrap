@@ -29,7 +29,6 @@ BLOCKS = (
     "reviews",
     "streak",
     "top-repositories",
-    "topics",
     "weekday-contributions",
     "workplace",
 )
@@ -45,14 +44,12 @@ class Options:
 
     # Replaces the bio in the file.
     description: str | None = None
-    hidden: frozenset[str] = frozenset()
     locale: str = DEFAULT_LOCALE
     # Replaces the name in the file.
     name: str | None = None
     # Whether the user supplied a profile photo.
     photo: bool = False
     theme: str = "dark"
-    topics: tuple[str, ...] = ()
 
 
 def build(contributions: Contributions, options: Options) -> Review:
@@ -67,27 +64,17 @@ def build(contributions: Contributions, options: Options) -> Review:
     skipped: list[tuple[str, str]] = []
     absent = "not in the file; save it again with the command in the README"
 
-    def wanted(block: str) -> bool:
-        return block not in options.hidden
-
-    def shown(block: str) -> bool:
-        if wanted(block):
-            blocks.add(block)
-        return wanted(block)
-
     # The name and the bio come from the file unless the user typed others.
     name = options.name or contributions.name or contributions.login
     description = options.description or contributions.bio
     if name:
-        shown("name")
+        blocks.add("name")
     if description:
-        shown("description")
+        blocks.add("description")
     if contributions.company:
-        shown("workplace")
+        blocks.add("workplace")
     if options.photo:
-        shown("photo")
-    if options.topics:
-        shown("topics")
+        blocks.add("photo")
 
     totals = []
     for block, icon, label, value in (
@@ -103,14 +90,15 @@ def build(contributions: Contributions, options: Options) -> Review:
         ("reviews", "message-square-code", "reviews", contributions.reviews),
     ):
         if value is None:
-            if wanted(block):
-                skipped.append((block, absent))
-        elif shown(block):
+            skipped.append((block, absent))
+        else:
+            blocks.add(block)
             totals.append(Tile(icon, label, value))
 
     # Private contributions GitHub counts and tells nothing else of. They are
     # in none of the figures above. Only this number exists: no names.
-    if contributions.restricted and shown("private"):
+    if contributions.restricted:
+        blocks.add("private")
         totals.append(Tile("lock", "private", contributions.restricted))
 
     streak = longest = 0
@@ -121,69 +109,65 @@ def build(contributions: Contributions, options: Options) -> Review:
     active = sum(1 for count in counts if count)
 
     tiles = []
-    if shown("active-days"):
-        tiles.append(Tile("calendar-check", "active days", active))
-    if shown("streak"):
-        tiles.append(Tile("flame", "day streak", longest))
-    if shown("repositories"):
-        tiles.append(Tile("book", "repositories", contributions.repositories_contributed))
+    blocks.add("active-days")
+    tiles.append(Tile("calendar-check", "active days", active))
+    blocks.add("streak")
+    tiles.append(Tile("flame", "day streak", longest))
+    blocks.add("repositories")
+    tiles.append(Tile("book", "repositories", contributions.repositories_contributed))
     if contributions.repositories_created is None:
-        if wanted("repositories-created"):
-            skipped.append(("repositories-created", absent))
-    elif shown("repositories-created"):
+        skipped.append(("repositories-created", absent))
+    else:
+        blocks.add("repositories-created")
         tiles.append(Tile("book-plus", "repos created", contributions.repositories_created))
-    if shown("best-day"):
-        label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
-        tiles.append(Tile("trophy", label, counts[best]))
+    blocks.add("best-day")
+    label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
+    tiles.append(Tile("trophy", label, counts[best]))
 
     per_division = tuple(sum(counts[position] for position in positions) for _, positions in parts)
     charts = []
-    if shown("monthly-contributions"):
-        charts.append(Chart("code-xml", f"CONTRIBUTIONS PER {kind.upper()}", per_division))
+    blocks.add("monthly-contributions")
+    charts.append(Chart("code-xml", f"CONTRIBUTIONS PER {kind.upper()}", per_division))
 
     per_weekday = [0] * len(WEEKDAYS)
     for day, count in contributions.days:
         per_weekday[day.weekday()] += count
-    if shown("weekday-contributions"):
-        charts.append(
-            Chart("calendar-days", "CONTRIBUTIONS PER WEEKDAY", tuple(per_weekday), labels=WEEKDAYS)
-        )
+    blocks.add("weekday-contributions")
+    charts.append(
+        Chart("calendar-days", "CONTRIBUTIONS PER WEEKDAY", tuple(per_weekday), labels=WEEKDAYS)
+    )
 
     languages = _languages(contributions)
     shares = None
-    if wanted("languages"):
-        if languages:
-            blocks.add("languages")
-            shares = Shares("braces", languages, "TOP LANGUAGES")
-        else:
-            skipped.append(
-                (
-                    "languages",
-                    "none in the file; one saved with the current command in the README has them",
-                )
+    if languages:
+        blocks.add("languages")
+        shares = Shares("braces", languages, "TOP LANGUAGES")
+    else:
+        skipped.append(
+            (
+                "languages",
+                "none in the file; one saved with the current command in the README has them",
             )
+        )
 
     ranking = None
-    if wanted("top-repositories"):
-        # A private repository is never named. Its contributions still count above.
-        public = [
-            repo for repo in contributions.repositories if not repo.private and repo.contributions
-        ]
-        public.sort(key=lambda repo: (-repo.contributions, repo.name))
-        if public:
-            blocks.add("top-repositories")
-            ranking = Ranking(
-                icon="book",
-                rows=tuple(
-                    Ranked(figures=((repo.contributions, " contributions"),), lead=repo.name)
-                    for repo in public[:MAX_REPOSITORIES]
-                ),
-                title="TOP REPOSITORIES",
-            )
-        else:
-            skipped.append(
-                ("top-repositories", "no public repository with contributions in the file")
-            )
+    # A private repository is never named. Its contributions still count above.
+    public = [
+        repo for repo in contributions.repositories if not repo.private and repo.contributions
+    ]
+    public.sort(key=lambda repo: (-repo.contributions, repo.name))
+    if public:
+        blocks.add("top-repositories")
+        ranking = Ranking(
+            icon="book",
+            rows=tuple(
+                Ranked(figures=((repo.contributions, " contributions"),), lead=repo.name)
+                for repo in public[:MAX_REPOSITORIES]
+            ),
+            title="TOP REPOSITORIES",
+        )
+    else:
+        skipped.append(("top-repositories", "no public repository with contributions in the file"))
 
     warnings = []
     if contributions.calendar_total is not None and contributions.calendar_total != total:
@@ -198,8 +182,7 @@ def build(contributions: Contributions, options: Options) -> Review:
             "repositories are undercounted; save it again with the command in the README"
         )
 
-    with_counter = shown("contributions")
-    footer = shown("period")
+    blocks.update(("contributions", "period"))
     summary: dict[str, object] = {
         "ai_generated": False,
         "blocks": sorted(blocks),
@@ -240,18 +223,12 @@ def build(contributions: Contributions, options: Options) -> Review:
         brand=BRAND,
         bucket_kind=kind,
         charts=tuple(charts),
-        counter=Tile("code-xml", "contributions", total) if with_counter else None,
-        curve=(
-            Curve("code-xml", "CONTRIBUTIONS", tuple(itertools.accumulate(counts)))
-            if with_counter
-            else None
-        ),
+        counter=Tile("code-xml", "contributions", total),
+        curve=Curve("code-xml", "CONTRIBUTIONS", tuple(itertools.accumulate(counts))),
         curves=(),
         dates=dates,
         description=description if "description" in blocks else None,
         divisions=tuple(division for division, _ in parts),
-        estimate=None,
-        footer=footer,
         locale=locale,
         name=name if "name" in blocks else None,
         overview=(),
@@ -264,7 +241,6 @@ def build(contributions: Contributions, options: Options) -> Review:
         table=None,
         theme=options.theme,
         tiles=tuple(tiles),
-        topics=options.topics if "topics" in blocks else (),
         totals=tuple(totals),
         warnings=tuple(warnings),
         workplace=contributions.company if "workplace" in blocks else None,

@@ -16,7 +16,6 @@ from year_wrap.text import (
     format_date,
     format_day_month,
     format_percent,
-    format_rate,
     format_share,
 )
 from year_wrap.values import Share
@@ -87,12 +86,10 @@ def test_every_locale_is_complete() -> None:
         assert locale.decimal != locale.group
 
 
-def test_percent_rate_and_share() -> None:
+def test_percent_and_share() -> None:
     assert format_percent(29, EN) == "2.9%"
     assert format_percent(30, LOCALES["uk"]) == "3,0%"
     assert format_percent(29, LOCALES["de"]) == "2,9 %"
-    assert format_rate(Decimal("12.5"), "USD", EN) == "USD 12.50"
-    assert format_rate(Decimal("1234.567"), "EUR", LOCALES["de"]) == "EUR 1.234,57"
     assert format_share(Share(Decimal(1), upper_bound=True), EN) == "< 1%"
     assert format_share(Share(Decimal("24.56")), EN) == "24.6%"
     assert format_share(Share(Decimal("24.56")), LOCALES["uk"]) == "24,6%"

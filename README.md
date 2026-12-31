@@ -24,7 +24,7 @@ The animation plays three screens:
 | Screen | GitHub | LinkedIn |
 | --- | --- | --- |
 | 1. Intro | Photo, name, workplace, bio, and contributions counting up | Photo, name, description, and impressions counting up |
-| 2. Over the year | Cumulative curve of contributions; commits, pull requests opened and merged, issues, reviews and private contributions; top five languages; your topics | Cumulative curve of impressions; new followers, engagements, members reached; new followers and engagements per month; your topics |
+| 2. Over the year | Cumulative curve of contributions; commits, pull requests opened and merged, issues, reviews and private contributions; top five languages | Cumulative curve of impressions; new followers, engagements, members reached; new followers and engagements per month |
 | 3. In detail | Active days, longest streak, repositories, repositories created, best day; contributions per month and per weekday; top three public repositories by contributions | Engagement rate, average impressions per day, best day; impressions per month and per weekday; top five posts by impressions (date and figures only); who saw your posts, if you turn it on |
 
 A [repository card](#github-repository) has the same three screens about one
@@ -37,11 +37,11 @@ The GIF opens on the finished first screen, so a preview that shows one frame
 shows a card. Each screen moves for about two seconds and is then held for 2.5,
 4 and 5 seconds.
 
-The photo and topics appear only if you pass them, and so does the LinkedIn
-description. Every screen ends with a footer such as "GitHub 2026 Year In Review
+The photo appears only if you pass one, and so does the LinkedIn description.
+Every screen ends with a footer such as "GitHub 2026 Year In Review
 • <https://year-wrap.github.io>", or "GitHub 2026 In Review" when the period is
 shorter than 360 days. A period with more than 31 days in an earlier year names
-both: "2025–2026". `--hide period` removes the footer, address included.
+both: "2025–2026".
 
 ## Install
 
@@ -128,27 +128,13 @@ Pass the address of your avatar, which the script printed, with any other
 
 ```sh
 year-wrap github-profile github-profile-2026.json --force --theme light \
-  --photo "https://avatars.githubusercontent.com/u/<your id>?v=4" \
-  --topic Python --topic Security
+  --photo "https://avatars.githubusercontent.com/u/<your id>?v=4"
 ```
-
-### What you can hide
-
-Pass `--hide` with any of these names:
-
-| Screen | Blocks |
-| --- | --- |
-| Intro | `description`, `name`, `photo`, `workplace` |
-| Intro and over the year | `contributions` |
-| Over the year | `commits`, `issues`, `languages`, `private`, `pull-requests`, `pull-requests-merged`, `reviews`, `topics` |
-| In detail | `active-days`, `best-day`, `monthly-contributions`, `repositories`, `repositories-created`, `streak`, `top-repositories`, `weekday-contributions` |
-| All | `period` (the footer) |
 
 Top repositories are ranked by commits, issues, pull requests and reviews
 together. Languages are weighted the same way: each contribution counts for the
 main language of its repository, because GitHub does not report what you wrote
-in each language. Private repositories count toward languages; pass
-`--hide languages` if that tells too much.
+in each language. Private repositories count toward languages.
 
 "Pull requests" counts those you opened in the period. "PRs merged" counts
 yours that were merged in it, whenever you opened them, so it can be the larger
@@ -228,8 +214,7 @@ figure the file does not have for the year before, or that was zero then.
 
 Contributors are compared over the same days a year earlier, so a card made in
 October compares January to October of both years. The script asks for the
-counts of pull requests and issues over the same span. Pass
-`--hide previous-year` to leave the comparisons off.
+counts of pull requests and issues over the same span.
 
 ### Naming contributors
 
@@ -238,16 +223,6 @@ five accounts with the most commits; this puts other people on your card, so it
 is your choice. Accounts of apps, such as dependency bots, are neither counted
 nor listed. A commit whose author has no GitHub account is counted as a commit
 but not as a contributor.
-
-### What you can hide
-
-| Screen | Blocks |
-| --- | --- |
-| Intro | `description`, `name`, `photo` |
-| Intro and over the year | `commits` |
-| Over the year | `active-days`, `best-day`, `contributors`, `lines`, `monthly-commits`, `weekday-commits` |
-| In detail | `contributors-growth`, `forks`, `issues`, `languages`, `monthly-forks`, `pull-requests`, `releases`, `stars`, `stars-growth`, `top-contributors` |
-| All | `period` (the footer), `previous-year` (the comparisons) |
 
 The curve of contributors adds each one on the day of their first commit in the
 period. The file does not reach back before it, so the curve cannot tell who is
@@ -296,21 +271,18 @@ path.
 
 ### Step 4: Adjust it (optional)
 
-The export holds no photo, headline or topics, so you type them:
+The export holds no photo or headline, so you pass them:
 
 ```sh
 year-wrap linkedin-profile "path/to/AggregateAnalytics_Jane Doe_2026-01-01_2026-12-29.xlsx" \
   --force --theme light --photo path/to/photo.jpg \
-  --description "Staff engineer and open source maintainer" \
-  --topic Python --topic Security
+  --description "Staff engineer and open source maintainer"
 ```
 
 These options are for LinkedIn only, on top of the [shared ones](#options):
 
 | Option | Effect |
 | --- | --- |
-| `--cpm RATE` | Draw an ad-equivalent value at this cost per 1,000 impressions. The card shows the rate and the word "estimate" |
-| `--currency CODE` | Three-letter currency code for `--cpm` (default `USD`) |
 | `--demographics` | Draw who saw your posts, such as the top job title, industry and company size |
 | `--from YYYY-MM-DD`, `--to YYYY-MM-DD` | Draw part of the export |
 | `--year YYYY` | Draw one calendar year. Cannot be combined with `--from` or `--to` |
@@ -318,21 +290,6 @@ These options are for LinkedIn only, on top of the [shared ones](#options):
 An export of the past 365 days usually spans two calendar years. Pass `--year`
 to keep to one; members reached and demographics are then left off, because
 they cannot be recomputed for a shorter period.
-
-### What you can hide
-
-Pass `--hide` with any of these names:
-
-| Screen | Blocks |
-| --- | --- |
-| Intro | `description`, `name`, `photo` |
-| Intro and over the year | `impressions` |
-| Over the year | `engagements`, `followers`, `monthly-engagements`, `monthly-followers`, `reached`, `topics` |
-| In detail | `ad-value`, `best-day`, `daily-average`, `demographics`, `engagement-rate`, `monthly-impressions`, `top-posts`, `weekday-impressions` |
-| All | `period` (the footer) |
-
-`ad-value` and `demographics` are off unless you turn them on with `--cpm` and
-`--demographics`.
 
 ### If the format is not recognized
 
@@ -393,33 +350,20 @@ This writes `output/linkedin-<page name>-2026-dark.gif`. The screens show:
   never read from the file.
 - The followers and visitors exports of a page are not read yet.
 
-### What you can hide
-
-| Screen | Blocks |
-| --- | --- |
-| Intro | `description`, `name`, `photo` |
-| Intro and over the year | `impressions` |
-| Over the year | `clicks`, `comments`, `monthly-engagements`, `reactions`, `reposts` |
-| In detail | `best-day`, `daily-average`, `engagement-rate`, `monthly-impressions`, `posts`, `top-posts`, `weekday-impressions` |
-| All | `period` (the footer) |
-
 ## Options
 
-Every source takes these, except that a repository card has no `--topic`. For
-the full list, run a command with `--help`, for example
-`year-wrap github-profile --help`.
+Every source takes these. For the full list, run a command with `--help`, for
+example `year-wrap github-profile --help`.
 
 | Option | Effect |
 | --- | --- |
 | `--description TEXT` | Draw a line about you under your name, up to 160 characters, on at most two lines. For GitHub it replaces your bio |
 | `--force` | Overwrite existing output files |
-| `--hide BLOCK` | Leave a block off the card; repeatable |
 | `--locale CODE` | Use the [number format](#numbers-and-dates) of this locale instead of your system's |
 | `--name TEXT` | Draw this name instead of the one from the file |
 | `--photo PATH_OR_URL` | Draw a photo of yours (JPEG, PNG or WebP) above your name, cut to a circle. Only its pixels are used; its metadata is not copied |
 | `--summary` | Also write the totals as JSON, named like the animation |
 | `--theme NAME` | Colors of the card: `dark` (default) or `light` |
-| `--topic TEXT` | Draw a main topic of yours on the second screen, up to 24 characters. Repeat for up to 6; they must fit on two lines |
 
 ### Input files
 
@@ -577,8 +521,8 @@ Both sources:
   cover six locales. Please report a format that reads wrongly in yours.
 - **Your name is drawn by default, and is in the name of the output files.**
   The tool prints the paths of those files, so it prints the name there, in
-  lower case with hyphens. Hide it with `--hide name`, which takes it off the
-  card and out of the file names. The JSON summary does not hold it.
+  lower case with hyphens. Pass `--name` to draw another. The JSON summary does
+  not hold it.
 - With a photo URL the privacy claim is weaker: "one request, before the data
   file is opened" in place of "no request".
 - The socket guard runs inside Python. Native code in a dependency could bypass
@@ -589,8 +533,8 @@ Both sources:
 
 GitHub:
 
-- **Your bio is drawn by default**, because it is in the file. Hide it with
-  `--hide description`.
+- **Your bio and workplace are drawn by default**, because they are in the
+  file. Pass `--description` to draw another line in place of the bio.
 - GitHub lists at most 100 repositories for each kind of contribution. If all
   of them are private, no list is drawn.
 

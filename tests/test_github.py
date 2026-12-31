@@ -279,8 +279,6 @@ def test_file_without_the_newer_counts_skips_their_blocks(save: Save) -> None:
     ]
     assert "PRs merged" not in [tile.label for tile in review.totals]
     assert "repos created" not in [tile.label for tile in review.tiles]
-    hidden = Options(hidden=frozenset({"pull-requests-merged", "repositories-created"}))
-    assert present.build(contributions, hidden).skipped == ()
 
 
 def test_a_count_of_zero_is_shown(save: Save) -> None:
@@ -401,9 +399,6 @@ def test_file_with_commits_only_is_warned_about(save: Save) -> None:
     assert review.ranking is not None
     assert len(review.warnings) == 1
     assert "undercounted" in review.warnings[0]
-    # Nothing is said about a list that is not drawn.
-    hidden = Options(hidden=frozenset({"top-repositories"}))
-    assert present.build(contributions, hidden).warnings == ()
 
 
 def test_query_in_the_script_asks_for_every_list() -> None:
@@ -442,27 +437,14 @@ def test_typed_name_and_description_replace_those_in_the_file() -> None:
     contributions = reader.read(GITHUB)
     typed = present.build(contributions, Options(description="Typed line", name="J. Example"))
     assert (typed.name, typed.description) == ("J. Example", "Typed line")
-    hidden = present.build(contributions, Options(hidden=frozenset({"description", "name"})))
-    assert (hidden.name, hidden.description) == (None, None)
     login_only = present.build(dataclasses.replace(contributions, name=None), Options())
     assert login_only.name == "jane-example"
 
 
-def test_every_block_can_be_hidden() -> None:
-    contributions = reader.read(GITHUB)
-    everything = Options(photo=True, topics=("Python",))
-    full = present.build(contributions, everything)
+def test_a_full_file_draws_every_block() -> None:
+    full = present.build(reader.read(GITHUB), Options(photo=True))
     assert sorted(full.summary["blocks"]) == sorted(present.BLOCKS)  # type: ignore[call-overload]
-    for block in present.BLOCKS:
-        options = dataclasses.replace(everything, hidden=frozenset({block}))
-        review = present.build(contributions, options)
-        assert block not in review.summary["blocks"]  # type: ignore[operator]
-        assert review != full, block
-    bare = present.build(
-        contributions, dataclasses.replace(everything, hidden=frozenset(present.BLOCKS))
-    )
-    for page in PAGES:
-        assert Card(bare, page)._blocks == []
+    assert list(present.BLOCKS) == sorted(present.BLOCKS)
 
 
 def test_stated_total_that_differs_warns_without_numbers(save: Save) -> None:
@@ -481,7 +463,6 @@ def test_worst_case_fits_in_every_locale_and_theme(code: str, theme: str) -> Non
         locale=code,
         name="Wolfeschlegelsteinhausenbergerdorff Wolfeschlegelsteinhausenbergerdorff the Elder",
         theme=theme,
-        topics=("Engineering leadership", "Open source maintenance", "Developer productivity"),
     )
     review = present.build(reader.read(WORST), options)
     for page in PAGES:
@@ -516,10 +497,6 @@ def test_footer_names_the_title_then_the_site(monkeypatch: pytest.MonkeyPatch) -
         drawn.clear()
         Card(review, page).frame()
         assert drawn[-1] == "GitHub 2026 Year In Review \N{BULLET} https://year-wrap.github.io"
-    hidden = present.build(reader.read(GITHUB), Options(hidden=frozenset({"period"})))
-    drawn.clear()
-    Card(hidden, INTRO).frame()
-    assert not any(render.SITE in text for text in drawn)
 
 
 def test_gif_is_deterministic_and_small() -> None:
@@ -607,10 +584,8 @@ def test_command_prints_nothing_from_the_file(
     [
         ["github-profile"],
         ["github-profile", "FILE", "OUT", "--cpm", "5"],
-        ["github-profile", "FILE", "OUT", "--hide", "impressions"],
         ["github-profile", "FILE", "OUT", "--locale", "xx"],
         ["github-profile", "FILE", "OUT", "--theme", "sepia"],
-        ["github-profile", "FILE", "OUT", *["--topic", "Python"] * 7],
     ],
 )
 def test_usage_errors_exit_2(
@@ -621,8 +596,3 @@ def test_usage_errors_exit_2(
     assert cli.main(replaced) == 2
     assert not out.exists()
     assert capsys.readouterr().out == ""
-
-
-def test_block_names_match() -> None:
-    assert cli.GITHUB_BLOCKS == present.BLOCKS
-    assert list(present.BLOCKS) == sorted(present.BLOCKS)

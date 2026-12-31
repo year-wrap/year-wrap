@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from datetime import date
-from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -130,44 +129,12 @@ def test_missing_sheets_are_skipped_and_reported(build: Build) -> None:
     )
 
 
-def test_hidden_blocks_are_neither_drawn_nor_reported(standard: Path) -> None:
-    hidden = frozenset(
-        {
-            "best-day",
-            "daily-average",
-            "engagement-rate",
-            "followers",
-            "monthly-engagements",
-            "monthly-followers",
-            "monthly-impressions",
-            "name",
-            "reached",
-            "top-posts",
-            "weekday-impressions",
-        }
-    )
-    report = aggregate.build(reader.read(standard), Options(hidden=hidden))
-    assert report.blocks == ("engagements", "impressions", "period")
-    assert report.skipped == ()
-    assert report.new_followers is None
-
-
 def test_total_mismatch_warns_without_numbers(build: Build) -> None:
     export = reader.read(build(total_offset=17))
     report = aggregate.build(export, Options())
     assert len(report.warnings) == 1
     assert not any(character.isdigit() for character in report.warnings[0])
     assert report.impressions == sum(row.impressions for row in export.daily)
-
-
-def test_ad_value_needs_a_rate(standard: Path) -> None:
-    export = reader.read(standard)
-    assert aggregate.build(export, Options()).ad_value is None
-    report = aggregate.build(export, Options(cpm=Decimal("12.5"), currency="EUR"))
-    assert report.ad_value is not None
-    assert report.ad_value.amount == round(Decimal(report.impressions) * Decimal("12.5") / 1000)
-    assert report.ad_value.currency == "EUR"
-    assert "ad-value" in report.blocks
 
 
 def test_demographics_take_the_largest_share_per_category(standard: Path) -> None:
@@ -221,13 +188,6 @@ def test_followers_chart_needs_a_series_that_covers_the_period(save_grids: Save)
     assert covered.new_followers == 10
 
 
-def test_followers_chart_without_the_tile(standard: Path) -> None:
-    report = aggregate.build(reader.read(standard), Options(hidden=frozenset({"followers"})))
-    assert "followers" not in report.blocks
-    assert "monthly-followers" in report.blocks
-    assert all(bucket.new_followers is not None for bucket in report.buckets)
-
-
 def test_derived_figures(save_grids: Save) -> None:
     header: list[object] = ["Date", "Impressions", "Engagements"]
     rows: Grid = [
@@ -259,10 +219,6 @@ def test_typed_name_replaces_the_one_in_the_file_name(build: Build) -> None:
     export = reader.read(build("AggregateAnalytics_Jane Example_2026-01-01_2026-12-31.xlsx"))
     assert aggregate.build(export, Options()).name == "Jane Example"
     assert aggregate.build(export, Options(name="J. Example")).name == "J. Example"
-    hidden = aggregate.build(export, Options(hidden=frozenset({"name"})))
-    assert hidden.name is None
-    assert "name" not in hidden.blocks
-    assert hidden.skipped == ()
 
 
 def test_labels_do_not_depend_on_the_locale(worst_case: Path) -> None:

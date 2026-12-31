@@ -63,18 +63,6 @@ class Chart:
 
 
 @dataclass(frozen=True)
-class Estimate:
-    """A derived amount with the note that says how it was worked out."""
-
-    amount: int
-    caption: str
-    icon: str
-    note: str
-    # Written before the amount, such as a currency code.
-    unit: str
-
-
-@dataclass(frozen=True)
 class Ranked:
     """One row of a ranking: what it is, then its figures."""
 
@@ -131,8 +119,6 @@ class Review:
     dates: tuple[date, ...]
     description: str | None
     divisions: tuple[Division, ...]
-    estimate: Estimate | None
-    footer: bool
     locale: Locale
     name: str | None
     # Bars, on the second screen.
@@ -154,7 +140,6 @@ class Review:
     tiles: tuple[Tile, ...]
     # Figures in a row, on the second screen.
     totals: tuple[Tile, ...]
-    topics: tuple[str, ...]
     warnings: tuple[str, ...]
     # Where the person works, under the name on the first screen.
     workplace: str | None

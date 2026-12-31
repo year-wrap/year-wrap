@@ -8,7 +8,6 @@ from year_wrap.review import (
     Chart,
     Curve,
     Division,
-    Estimate,
     Ranked,
     Ranking,
     Review,
@@ -17,10 +16,8 @@ from year_wrap.review import (
 )
 from year_wrap.text import (
     WEEKDAYS,
-    format_count,
     format_date,
     format_day_month,
-    format_rate,
     format_share,
 )
 
@@ -90,20 +87,6 @@ def present(report: Report) -> Review:
             )
         )
 
-    estimate = None
-    if "ad-value" in blocks and report.ad_value is not None:
-        value = report.ad_value
-        estimate = Estimate(
-            amount=value.amount,
-            caption="ad-equivalent value",
-            icon="banknote",
-            note=(
-                f"Estimate at {format_rate(value.rate, value.currency, locale)} "
-                f"per {format_count(1000, locale)} impressions"
-            ),
-            unit=f"\N{ALMOST EQUAL TO} {value.currency}",
-        )
-
     ranking = None
     if "top-posts" in blocks:
         rows = []
@@ -147,8 +130,6 @@ def present(report: Report) -> Review:
             Division(end=bucket.end, label=bucket.label, start=bucket.start)
             for bucket in report.buckets
         ),
-        estimate=estimate,
-        footer="period" in blocks,
         locale=locale,
         name=report.name if "name" in blocks else None,
         overview=tuple(overview),
@@ -161,7 +142,6 @@ def present(report: Report) -> Review:
         table=table,
         theme=report.theme,
         tiles=tuple(tiles),
-        topics=report.topics if "topics" in blocks else (),
         totals=tuple(totals),
         warnings=report.warnings,
         workplace=None,

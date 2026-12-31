@@ -51,7 +51,6 @@ class Options:
     contributors: bool = False
     # Replaces the description in the file.
     description: str | None = None
-    hidden: frozenset[str] = frozenset()
     locale: str = DEFAULT_LOCALE
     # Replaces the name in the file.
     name: str | None = None
@@ -77,21 +76,13 @@ def build(project: Project, options: Options) -> Review:
     skipped: list[tuple[str, str]] = []
     absent = "not in the file; save it again with the commands in the README"
 
-    def wanted(block: str) -> bool:
-        return block not in options.hidden
-
-    def shown(block: str) -> bool:
-        if wanted(block):
-            blocks.add(block)
-        return wanted(block)
-
     name = options.name or project.name
     description = options.description or project.description
-    shown("name")
+    blocks.add("name")
     if description:
-        shown("description")
+        blocks.add("description")
     if options.photo:
-        shown("photo")
+        blocks.add("photo")
 
     releases = None
     if project.releases is not None:
@@ -123,13 +114,11 @@ def build(project: Project, options: Options) -> Review:
             }
         )
     # The figures of the year before are drawn as a change, where the file has them.
-    compared = wanted("previous-year")
     earlier = (project.pull_requests_merged_before, project.issues_closed_before)
-    if compared:
-        if any(figure is not None for figure in (*earlier, contributors_before)):
-            blocks.add("previous-year")
-        else:
-            skipped.append(("previous-year", absent))
+    if any(figure is not None for figure in (*earlier, contributors_before)):
+        blocks.add("previous-year")
+    else:
+        skipped.append(("previous-year", absent))
 
     totals = []
     for block, icon, label, value, before in (
@@ -145,11 +134,9 @@ def build(project: Project, options: Options) -> Review:
         ("stars", "star", "new stars", sum(stars) if stars is not None else None, None),
         ("forks", "git-fork", "new forks", sum(forks) if forks is not None else None, None),
     ):
-        if not wanted(block):
-            continue
         if value is None:
             skipped.append((block, absent))
-        elif compared and before is not None:
+        elif before is not None:
             blocks.add(block)
             totals.append(Tile(icon, label, value, previous=before))
         else:
@@ -158,12 +145,11 @@ def build(project: Project, options: Options) -> Review:
 
     languages = _languages(project)
     shares = None
-    if wanted("languages"):
-        if languages:
-            blocks.add("languages")
-            shares = Shares("braces", languages, "TOP LANGUAGES")
-        else:
-            skipped.append(("languages", absent))
+    if languages:
+        blocks.add("languages")
+        shares = Shares("braces", languages, "TOP LANGUAGES")
+    else:
+        skipped.append(("languages", absent))
 
     # Contributors are the accounts of people: automation is left out.
     by_login: dict[str, int] = {}
@@ -176,9 +162,11 @@ def build(project: Project, options: Options) -> Review:
     # period. The file does not say who committed before it.
     joined = per_day(tuple(min(days) for days in first_days.values())) or []
     curves = []
-    if stars is not None and any(stars) and shown("stars-growth"):
+    if stars is not None and any(stars):
+        blocks.add("stars-growth")
         curves.append(Curve("star", "NEW STARS", tuple(itertools.accumulate(stars))))
-    if by_login and shown("contributors-growth"):
+    if by_login:
+        blocks.add("contributors-growth")
         curves.append(Curve("users", "CONTRIBUTORS", tuple(itertools.accumulate(joined))))
 
     added = sum(commit.additions for commit in project.commits)
@@ -187,38 +175,39 @@ def build(project: Project, options: Options) -> Review:
     active = sum(1 for count in counts if count)
 
     tiles = []
-    if shown("contributors"):
-        before = contributors_before if compared else None
-        tiles.append(Tile("users", "contributors", len(by_login), previous=before))
-    if shown("active-days"):
-        tiles.append(Tile("calendar-check", "active days", active))
-    if shown("lines"):
-        tiles.append(Tile("code-xml", "lines added", added))
-    if shown("best-day"):
-        label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
-        tiles.append(Tile("trophy", label, counts[best]))
+    blocks.add("contributors")
+    tiles.append(Tile("users", "contributors", len(by_login), previous=contributors_before))
+    blocks.add("active-days")
+    tiles.append(Tile("calendar-check", "active days", active))
+    blocks.add("lines")
+    tiles.append(Tile("code-xml", "lines added", added))
+    blocks.add("best-day")
+    label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
+    tiles.append(Tile("trophy", label, counts[best]))
 
     # The bars of commits stand under their curve, on the second screen.
     per_division = tuple(sum(counts[index] for index in positions) for _, positions in parts)
     charts = []
     overview = []
-    if shown("monthly-commits"):
-        overview.append(Chart("git-commit-horizontal", f"COMMITS PER {kind.upper()}", per_division))
-    if forks is not None and any(forks) and shown("monthly-forks"):
+    blocks.add("monthly-commits")
+    overview.append(Chart("git-commit-horizontal", f"COMMITS PER {kind.upper()}", per_division))
+    if forks is not None and any(forks):
+        blocks.add("monthly-forks")
         per_fork = tuple(sum(forks[index] for index in positions) for _, positions in parts)
         charts.append(Chart("git-fork", f"NEW FORKS PER {kind.upper()}", per_fork))
     per_weekday = [0] * len(WEEKDAYS)
     for day, count in zip(dates, counts, strict=True):
         per_weekday[day.weekday()] += count
-    if shown("weekday-commits"):
-        overview.append(
-            Chart("calendar-days", "COMMITS PER WEEKDAY", tuple(per_weekday), labels=WEEKDAYS)
-        )
+    blocks.add("weekday-commits")
+    overview.append(
+        Chart("calendar-days", "COMMITS PER WEEKDAY", tuple(per_weekday), labels=WEEKDAYS)
+    )
 
     # Other people are named only when the user asks for it.
     ranking = None
     ranked = sorted(by_login.items(), key=lambda item: (-item[1], item[0]))[:MAX_CONTRIBUTORS]
-    if options.contributors and ranked and shown("top-contributors"):
+    if options.contributors and ranked:
+        blocks.add("top-contributors")
         ranking = Ranking(
             icon="users",
             rows=tuple(
@@ -244,8 +233,7 @@ def build(project: Project, options: Options) -> Review:
             "may be missing from the count"
         )
 
-    with_counter = shown("commits")
-    footer = shown("period")
+    blocks.update(("commits", "period"))
     summary: dict[str, object] = {
         "ai_generated": False,
         "blocks": sorted(blocks),
@@ -293,18 +281,12 @@ def build(project: Project, options: Options) -> Review:
         brand=BRAND,
         bucket_kind=kind,
         charts=tuple(charts),
-        counter=Tile("git-commit-horizontal", "commits", total) if with_counter else None,
-        curve=(
-            Curve("git-commit-horizontal", "COMMITS", tuple(itertools.accumulate(counts)))
-            if with_counter
-            else None
-        ),
+        counter=Tile("git-commit-horizontal", "commits", total),
+        curve=Curve("git-commit-horizontal", "COMMITS", tuple(itertools.accumulate(counts))),
         curves=tuple(curves),
         dates=dates,
         description=description if "description" in blocks else None,
         divisions=tuple(division for division, _ in parts),
-        estimate=None,
-        footer=footer,
         locale=locale,
         name=name if "name" in blocks else None,
         overview=tuple(overview),
@@ -318,7 +300,6 @@ def build(project: Project, options: Options) -> Review:
         theme=options.theme,
         # The figures about commits go with the commits, on the second screen.
         tiles=tuple(totals),
-        topics=(),
         totals=tuple(tiles),
         warnings=tuple(warnings),
         workplace=None,

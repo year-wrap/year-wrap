@@ -25,11 +25,6 @@ _TOKEN = re.compile(r"[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)")
 type Point = tuple[float, float]
 
 _ICONS: dict[str, tuple[str, ...]] = {
-    "banknote": (
-        ("M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z"),
-        "M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
-        "M6 12h.01M18 12h.01",
-    ),
     "book": (
         ("M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"),
     ),

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from year_wrap.errors import UsageError
 from year_wrap.linkedin.reader import Demographic, Export, Post
@@ -10,7 +10,6 @@ from year_wrap.periods import divide
 from year_wrap.text import DEFAULT_LOCALE, LOCALES, Locale, format_date
 
 BLOCKS = (
-    "ad-value",
     "best-day",
     "daily-average",
     "demographics",
@@ -27,7 +26,6 @@ BLOCKS = (
     "photo",
     "reached",
     "top-posts",
-    "topics",
     "weekday-impressions",
 )
 # The order in which demographic categories are offered to the card.
@@ -50,12 +48,9 @@ _NOT_IN_EXPORT = "not in the export"
 class Options:
     """What the user asked for."""
 
-    cpm: Decimal | None = None
-    currency: str = "USD"
     demographics: bool = False
     # A line about the member, typed by the user. The export holds none.
     description: str | None = None
-    hidden: frozenset[str] = frozenset()
     # Code of the locale whose number format is used.
     locale: str = DEFAULT_LOCALE
     # A display name typed by the user. It replaces the one in the file name.
@@ -64,21 +59,9 @@ class Options:
     photo: bool = False
     # "dark" or "light".
     theme: str = "dark"
-    # Main topics, typed by the user. The export has no post text to take
-    # them from.
-    topics: tuple[str, ...] = ()
     period_from: date | None = None
     period_to: date | None = None
     year: int | None = None
-
-
-@dataclass(frozen=True)
-class AdValue:
-    """What the impressions would have cost at the rate the user supplied."""
-
-    amount: int
-    currency: str
-    rate: Decimal
 
 
 @dataclass(frozen=True)
@@ -98,7 +81,6 @@ class Bucket:
 class Report:
     """Everything the card, the animation and the summary are drawn from."""
 
-    ad_value: AdValue | None
     # The day with the most impressions and its count; the earliest on a tie.
     best_day: tuple[date, int]
     blocks: tuple[str, ...]
@@ -126,7 +108,6 @@ class Report:
     posts: tuple[Post, ...]
     skipped: tuple[tuple[str, str], ...]
     theme: str
-    topics: tuple[str, ...]
     warnings: tuple[str, ...]
     # Impressions on each day of the week, from Monday.
     weekday_impressions: tuple[int, ...]
@@ -141,13 +122,7 @@ def build(export: Export, options: Options) -> Report:
     impressions = sum(row.impressions for row in daily)
     engagements = sum(row.engagements for row in daily)
 
-    blocks: set[str] = set()
-    skipped: list[tuple[str, str]] = []
-
-    def wanted(block: str) -> bool:
-        return block not in options.hidden
-
-    for block in (
+    blocks = {
         "best-day",
         "daily-average",
         "engagements",
@@ -156,80 +131,66 @@ def build(export: Export, options: Options) -> Report:
         "monthly-impressions",
         "period",
         "weekday-impressions",
-    ):
-        if wanted(block):
-            blocks.add(block)
+    }
+    skipped: list[tuple[str, str]] = []
+
     # The name the user typed, else the one LinkedIn put in the file name.
     name = options.name or export.name
-    if wanted("name"):
-        if name:
-            blocks.add("name")
-        else:
-            skipped.append(("name", "not in the file name; pass --name to add one"))
+    if name:
+        blocks.add("name")
+    else:
+        skipped.append(("name", "not in the file name; pass --name to add one"))
 
     # Drawn only when the user supplies them.
-    if options.description and wanted("description"):
+    if options.description:
         blocks.add("description")
-    if options.photo and wanted("photo"):
+    if options.photo:
         blocks.add("photo")
-    if options.topics and wanted("topics"):
-        blocks.add("topics")
-
-    ad_value = None
-    if options.cpm is not None and wanted("ad-value"):
-        amount = (impressions * options.cpm / 1000).quantize(Decimal(1), rounding=ROUND_HALF_UP)
-        ad_value = AdValue(amount=int(amount), currency=options.currency, rate=options.cpm)
-        blocks.add("ad-value")
 
     engagement_rate_tenths = None
     if impressions:
         # A day can have negative engagements; a rate below zero is drawn as zero.
         engagement_rate_tenths = max(0, (engagements * 2000 + impressions) // (2 * impressions))
-    if wanted("engagement-rate"):
-        if engagement_rate_tenths is None:
-            skipped.append(("engagement-rate", "no impressions in the period"))
-        else:
-            blocks.add("engagement-rate")
+    if engagement_rate_tenths is None:
+        skipped.append(("engagement-rate", "no impressions in the period"))
+    else:
+        blocks.add("engagement-rate")
 
     members_reached = None
-    if wanted("reached"):
-        if export.members_reached is None:
-            skipped.append(("reached", _NOT_IN_EXPORT))
-        elif not whole_window:
-            skipped.append(("reached", _NARROWER))
-        else:
-            members_reached = export.members_reached
-            blocks.add("reached")
+    if export.members_reached is None:
+        skipped.append(("reached", _NOT_IN_EXPORT))
+    elif not whole_window:
+        skipped.append(("reached", _NARROWER))
+    else:
+        members_reached = export.members_reached
+        blocks.add("reached")
 
     # The series must cover every day of the period to be summed over it.
     by_day = dict(export.followers or ())
     covered = export.followers is not None and all(row.day in by_day for row in daily)
     new_followers = None
     for block in ("followers", "monthly-followers"):
-        if not wanted(block):
-            continue
         if export.followers is None:
             skipped.append((block, _NOT_IN_EXPORT))
         elif not covered:
             skipped.append((block, "the series does not cover the period"))
         else:
             blocks.add(block)
-    if "followers" in blocks or "monthly-followers" in blocks:
+    if "followers" in blocks:
         new_followers = sum(by_day[row.day] for row in daily)
 
     posts: tuple[Post, ...] = ()
-    if wanted("top-posts"):
-        if export.posts is None:
-            skipped.append(("top-posts", _NOT_IN_EXPORT))
+    if export.posts is None:
+        skipped.append(("top-posts", _NOT_IN_EXPORT))
+    else:
+        posts = _top_posts(export.posts, start, end, whole_window)
+        if posts:
+            blocks.add("top-posts")
         else:
-            posts = _top_posts(export.posts, start, end, whole_window)
-            if posts:
-                blocks.add("top-posts")
-            else:
-                skipped.append(("top-posts", "no posts with impressions in the period"))
+            skipped.append(("top-posts", "no posts with impressions in the period"))
 
     demographics: tuple[Demographic, ...] = ()
-    if options.demographics and wanted("demographics"):
+    if options.demographics:
         if export.demographics is None:
             skipped.append(("demographics", _NOT_IN_EXPORT))
         elif not whole_window:
@@ -255,7 +216,6 @@ def build(export: Export, options: Options) -> Report:
     )
     bucket_kind, buckets = _buckets(series)
     return Report(
-        ad_value=ad_value,
         best_day=max(((row.day, row.impressions) for row in daily), key=lambda item: item[1]),
         blocks=tuple(sorted(blocks)),
         bucket_kind=bucket_kind,
@@ -277,7 +237,6 @@ def build(export: Export, options: Options) -> Report:
         posts=posts,
         skipped=tuple(sorted(skipped)),
         theme=options.theme,
-        topics=options.topics if "topics" in blocks else (),
         warnings=tuple(warnings),
         weekday_impressions=tuple(
             sum(row.impressions for row in daily if row.day.weekday() == weekday)

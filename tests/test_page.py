@@ -1,11 +1,11 @@
 """The LinkedIn page source: reading a content export and laying it out."""
 
-import dataclasses
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import make_photo
 from make_fixtures import Grid, page_grids, save
 from test_render import MAX_GIF_BYTES, assert_edges_clear
 
@@ -130,18 +130,14 @@ def test_old_format_is_named(tmp_path: Path) -> None:
     assert ".xlsx" in str(caught.value)
 
 
-def test_every_block_can_be_hidden_and_nothing_overflows(export: Path) -> None:
+def test_a_full_export_draws_every_block_and_nothing_overflows(export: Path) -> None:
     content = page_reader.read(export)
     everything = Options(description="A sample page.", name="Sample Page", photo=True)
     full = page_present.build(content, everything)
     assert sorted(full.summary["blocks"]) == sorted(page_present.BLOCKS)  # type: ignore[call-overload]
-    for block in page_present.BLOCKS:
-        review = page_present.build(
-            content, dataclasses.replace(everything, hidden=frozenset({block}), photo=False)
-        )
-        assert block not in review.summary["blocks"]  # type: ignore[operator]
-        for page in PAGES:
-            assert_edges_clear(Card(review, page).frame())
+    assert list(page_present.BLOCKS) == sorted(page_present.BLOCKS)
+    for page in PAGES:
+        assert_edges_clear(Card(full, page, make_photo()).frame())
 
 
 def test_large_figures_fit(tmp_path: Path) -> None:
@@ -166,8 +162,3 @@ def test_cli_writes_the_card(
     # The name is printed only as part of the name of the files.
     shown = (printed.out + printed.err).replace("linkedin-sample-page-2026-", "")
     assert "sample" not in shown.casefold()
-
-
-def test_cli_blocks_match() -> None:
-    assert cli.PAGE_BLOCKS == page_present.BLOCKS
-    assert list(page_present.BLOCKS) == sorted(page_present.BLOCKS)

@@ -11,13 +11,12 @@ from dataclasses import dataclass
 from PIL import Image, ImageDraw
 
 from year_wrap import icons
-from year_wrap.errors import UsageError
 from year_wrap.paint import Color, Font
 from year_wrap.paint import disc as _disc
 from year_wrap.paint import font as _font
 from year_wrap.paint import panel as _panel
 from year_wrap.paint import text as _text
-from year_wrap.review import Chart, Curve, Estimate, Ranking, Review, Shares, Table, Tile
+from year_wrap.review import Chart, Curve, Ranking, Review, Shares, Table, Tile
 from year_wrap.text import (
     abbreviate,
     format_percent,
@@ -78,7 +77,6 @@ DESCRIPTION_LINES = 2
 ELLIPSIS = "\N{HORIZONTAL ELLIPSIS}"
 GROWTH = "growth"
 INTRO = "intro"
-MAX_TOPIC_ROWS = 2
 STATS = "stats"
 # The screens, in the order they are shown.
 PAGES = (INTRO, GROWTH, STATS)
@@ -104,10 +102,6 @@ _BREAKDOWN_HEADING = 30
 # From this many percent up, a change is written as a multiple.
 _CHANGE_AS_MULTIPLE = 1000
 _CHART_PEAK = 34
-_CHIP_GAP = 12
-_CHIP_HEIGHT = 50
-_CHIP_PADDING = 22
-_CHIP_PITCH = 62
 # The room above a curve in its panel, for the heading and the figure.
 _CURVE_TOP = 62
 _DESCRIPTION_PITCH = 38
@@ -278,26 +272,6 @@ def wrap(text: str, font: Font, width: float, lines: int) -> list[str]:
         wrapped.append(fit(" ".join(words[:taken]), font, width))
         words = words[taken:]
     return wrapped
-
-
-def topic_rows(topics: Sequence[str]) -> list[list[str]]:
-    """Lay the topic chips out in rows. Raises UsageError beyond two rows."""
-    font = _font(24)
-    rows: list[list[str]] = []
-    used = 0.0
-    for topic in topics:
-        width = font.getlength(topic) + 2 * _CHIP_PADDING
-        if rows and used + _CHIP_GAP + width <= _INNER:
-            rows[-1].append(topic)
-            used += _CHIP_GAP + width
-        else:
-            rows.append([topic])
-            used = width
-    if len(rows) > MAX_TOPIC_ROWS or any(
-        font.getlength(topic) + 2 * _CHIP_PADDING > _INNER for topic in topics
-    ):
-        raise UsageError("the topics do not fit on two lines; shorten or remove one")
-    return rows
 
 
 def _round_photo(photo: Image.Image) -> Image.Image:
@@ -497,7 +471,6 @@ class Card:
         if page not in PAGES:
             raise ValueError(page)
         self._theme = THEMES[review.theme]
-        self._period = review.footer
         self._page = page
         self._photo = _round_photo(photo) if photo is not None else None
         self._review = review
@@ -530,8 +503,6 @@ class Card:
     @property
     def bottom(self) -> int:
         """The lowest pixel row the blocks above the footer may use."""
-        if not self._period:
-            return HEIGHT - _MARGIN
         return HEIGHT - _FOOTER_MARGIN - _FOOTER_HEIGHT - _GAP
 
     @property
@@ -555,8 +526,6 @@ class Card:
 
     def _paint_footer(self, draw: ImageDraw.ImageDraw) -> None:
         """Draw the footer every screen carries: the title, then the site."""
-        if not self._period:
-            return
         # Written in mixed case: a name such as "LinkedIn" keeps its spelling.
         _text(
             draw,
@@ -597,8 +566,6 @@ class Card:
                 blocks.append(self._breakdown(list(review.overview), bars))
             if review.shares is not None and review.shares.rows and not review.side_last:
                 blocks.append(self._shares(review.shares))
-            if review.topics:
-                blocks.append(self._topics())
             return blocks
 
         if review.tiles:
@@ -609,8 +576,6 @@ class Card:
             blocks.append(self._breakdown(list(review.charts)))
         if review.shares is not None and review.shares.rows and review.side_last:
             blocks.append(self._shares(review.shares))
-        if review.estimate is not None:
-            blocks.append(self._estimate(review.estimate))
         if review.ranking is not None and review.ranking.rows:
             blocks.append(self._ranking(review.ranking))
         if review.table is not None and review.table.rows:
@@ -916,42 +881,6 @@ class Card:
             )
             free_from = center + half + 10
 
-    def _topics(self) -> _Block:
-        """The main topics, as a row or two of chips."""
-        theme = self._theme
-        font = _font(24)
-        rows = topic_rows(self._review.topics)
-        order = [topic for row in rows for topic in row]
-
-        def paint(draw: ImageDraw.ImageDraw, top: int, moment: float) -> None:
-            _heading(draw, _MARGIN, top, "tag", "MAIN TOPICS", theme)
-            for row_index, row in enumerate(rows):
-                left = float(_MARGIN)
-                y = top + 38 + row_index * _CHIP_PITCH
-                for topic in row:
-                    width = font.getlength(topic) + 2 * _CHIP_PADDING
-                    # The chips appear one after another.
-                    if moment >= min(1.0, 0.2 + 0.1 * order.index(topic)):
-                        _panel(
-                            draw,
-                            [left, y, left + width, y + _CHIP_HEIGHT - 1],
-                            fill=theme.surface,
-                            outline=theme.accent,
-                            radius=_CHIP_HEIGHT // 2,
-                            width=2,
-                        )
-                        _text(
-                            draw,
-                            (left + _CHIP_PADDING, y + 33),
-                            topic,
-                            anchor="ls",
-                            fill=theme.text,
-                            font=font,
-                        )
-                    left += width + _CHIP_GAP
-
-        return _Block(height=38 + (len(rows) - 1) * _CHIP_PITCH + _CHIP_HEIGHT, paint=paint)
-
     def _breakdown(self, charts: list[Chart], fixed: int | None = None) -> _Block:
         """Bar charts one under another, each in a panel of its own.
 
@@ -1151,37 +1080,6 @@ class Card:
                 )
 
         return _Block(height=rows * _TILE_HEIGHT + (rows - 1) * gap, paint=paint)
-
-    def _estimate(self, estimate: Estimate) -> _Block:
-        locale = self._review.locale
-        left = _MARGIN + 46
-
-        def paint(draw: ImageDraw.ImageDraw, top: int, moment: float) -> None:
-            _icon(draw, estimate.icon, _MARGIN, top + 4, 34, self._theme.accent)
-            amount = abbreviate(_counted(estimate.amount, moment, 0.35, 0.9), locale)
-            figure = f"{estimate.unit} {amount}"
-            figure_font = _font(42, 700)
-            _text(
-                draw, (left, top + 36), figure, anchor="ls", fill=self._theme.text, font=figure_font
-            )
-            _text(
-                draw,
-                (left + figure_font.getlength(figure) + 16, top + 36),
-                estimate.caption,
-                anchor="ls",
-                fill=self._theme.muted,
-                font=_font(24),
-            )
-            _text(
-                draw,
-                (left, top + 72),
-                fit(estimate.note, _font(20), _INNER - 46),
-                anchor="ls",
-                fill=self._theme.muted,
-                font=_font(20),
-            )
-
-        return _Block(height=78, paint=paint)
 
     def _ranking(self, ranking: Ranking) -> _Block:
         rows = ranking.rows

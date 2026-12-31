@@ -168,12 +168,6 @@ def format_percent(tenths: int, locale: Locale) -> str:
     return f"{tenths // 10}{locale.decimal}{tenths % 10}{locale.percent}"
 
 
-def format_rate(rate: Decimal, currency: str, locale: Locale) -> str:
-    """Format a cost per thousand impressions with two decimals."""
-    cents = int((rate * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP))
-    return f"{currency} {format_count(cents // 100, locale)}{locale.decimal}{cents % 100:02d}"
-
-
 def format_share(share: Share, locale: Locale) -> str:
     """Format a share with at most one decimal. An upper bound keeps its sign."""
     tenths = int((share.percent * 10).quantize(Decimal(1), rounding=ROUND_HALF_UP))

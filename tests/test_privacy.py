@@ -330,14 +330,8 @@ def test_font_ships_inside_the_package() -> None:
     [
         [],
         [
-            "--cpm",
-            "12.5",
-            "--currency",
-            "EUR",
             "--demographics",
             "--force",
-            "--hide",
-            "best-day",
             "--name",
             "Jane Doe",
             "--summary",
@@ -381,7 +375,7 @@ def test_success_paths_print_no_value(
     export = save_named(sentinel_grids(date_style), save_grids)
     out = tmp_path / "out"
     # The photo carries a marker in its metadata, and the description is one.
-    options = ["--demographics", "--summary", "--cpm", "5", "--photo", str(photo_path)]
+    options = ["--demographics", "--summary", "--photo", str(photo_path)]
     options += ["--description", "SENTINEL-DATA-DESCRIPTION"]
     assert cli.main(["linkedin-profile", str(export), str(out), *options]) == 0
     assert_quiet(capsys.readouterr())

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import make_photo
 from make_fixtures import FIXTURES, repository_documents
 from test_render import MAX_GIF_BYTES, assert_edges_clear
 
@@ -15,7 +16,7 @@ from year_wrap import cli, encode
 from year_wrap.errors import InputError
 from year_wrap.github import repo_present, repo_reader
 from year_wrap.github.repo_present import Options
-from year_wrap.render import GROWTH, PAGES, STATS, Card, change
+from year_wrap.render import PAGES, Card, change
 
 REPOSITORY = FIXTURES / "repository.json"
 
@@ -134,12 +135,6 @@ def test_figures_are_compared_with_the_year_before() -> None:
     late = repo_present.build(dataclasses.replace(project, commits_before=moved), Options())
     assert late.totals[0].previous == 0
 
-    hidden = repo_present.build(project, Options(hidden=frozenset({"previous-year"})))
-    assert all(tile.previous is None for tile in (*hidden.tiles, *hidden.totals))
-    assert "previous-year" not in hidden.summary["blocks"]  # type: ignore[operator]
-    for screen in (GROWTH, STATS):
-        assert Card(hidden, screen).frame().tobytes() != Card(review, screen).frame().tobytes()
-
 
 def test_a_change_is_a_percentage_or_a_multiple() -> None:
     assert change(112, 100) == "+12%"
@@ -167,10 +162,6 @@ def test_other_people_are_named_only_on_request() -> None:
     assert len(leads) == repo_present.MAX_CONTRIBUTORS
     counts = [row.figures[0][0] for row in named.ranking.rows]
     assert counts == sorted(counts, reverse=True)
-    hidden = repo_present.build(
-        project, Options(contributors=True, hidden=frozenset({"top-contributors"}))
-    )
-    assert hidden.ranking is None
 
 
 def test_apps_are_not_contributors() -> None:
@@ -281,18 +272,13 @@ def test_not_json_is_refused(tmp_path: Path) -> None:
     assert str(caught.value) == "repository file is not readable JSON"
 
 
-def test_every_block_can_be_hidden_and_nothing_overflows() -> None:
+def test_a_full_file_draws_every_block_and_nothing_overflows() -> None:
     project = repo_reader.read(REPOSITORY)
-    everything = Options(contributors=True, photo=True)
-    full = repo_present.build(project, everything)
+    full = repo_present.build(project, Options(contributors=True, photo=True))
     assert sorted(full.summary["blocks"]) == sorted(repo_present.BLOCKS)  # type: ignore[call-overload]
-    for block in repo_present.BLOCKS:
-        review = repo_present.build(
-            project, dataclasses.replace(everything, hidden=frozenset({block}), photo=False)
-        )
-        assert block not in review.summary["blocks"]  # type: ignore[operator]
-        for page in PAGES:
-            assert_edges_clear(Card(review, page).frame())
+    assert list(repo_present.BLOCKS) == sorted(repo_present.BLOCKS)
+    for page in PAGES:
+        assert_edges_clear(Card(full, page, make_photo()).frame())
 
 
 def test_large_figures_fit(save: Save) -> None:
@@ -318,8 +304,3 @@ def test_cli_writes_the_card(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     shown = (printed.out + printed.err).replace(str(tmp_path), "").replace(stem, "")
     assert "sample" not in shown
     assert encode.FRAME_MS > 0
-
-
-def test_cli_blocks_match() -> None:
-    assert cli.REPOSITORY_BLOCKS == repo_present.BLOCKS
-    assert list(repo_present.BLOCKS) == sorted(repo_present.BLOCKS)

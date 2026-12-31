@@ -12,7 +12,6 @@ import sys
 import traceback
 import warnings
 from datetime import date
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,99 +21,6 @@ from year_wrap.errors import InputError, UsageError
 if TYPE_CHECKING:
     from year_wrap.review import Review
 
-# Kept in step with year_wrap.aggregate.BLOCKS, which is imported only after
-# start-up settings are applied.
-BLOCKS = (
-    "ad-value",
-    "best-day",
-    "daily-average",
-    "demographics",
-    "description",
-    "engagement-rate",
-    "engagements",
-    "followers",
-    "impressions",
-    "monthly-engagements",
-    "monthly-followers",
-    "monthly-impressions",
-    "name",
-    "period",
-    "photo",
-    "reached",
-    "top-posts",
-    "topics",
-    "weekday-impressions",
-)
-# Kept in step with year_wrap.github.present.BLOCKS, for the same reason.
-GITHUB_BLOCKS = (
-    "active-days",
-    "best-day",
-    "commits",
-    "contributions",
-    "description",
-    "issues",
-    "languages",
-    "monthly-contributions",
-    "name",
-    "period",
-    "photo",
-    "private",
-    "pull-requests",
-    "pull-requests-merged",
-    "repositories",
-    "repositories-created",
-    "reviews",
-    "streak",
-    "top-repositories",
-    "topics",
-    "weekday-contributions",
-    "workplace",
-)
-# Kept in step with year_wrap.github.repo_present.BLOCKS, for the same reason.
-REPOSITORY_BLOCKS = (
-    "active-days",
-    "best-day",
-    "commits",
-    "contributors",
-    "contributors-growth",
-    "description",
-    "forks",
-    "issues",
-    "languages",
-    "lines",
-    "monthly-commits",
-    "monthly-forks",
-    "name",
-    "period",
-    "photo",
-    "previous-year",
-    "pull-requests",
-    "releases",
-    "stars",
-    "stars-growth",
-    "top-contributors",
-    "weekday-commits",
-)
-# Kept in step with year_wrap.linkedin.page_present.BLOCKS, for the same reason.
-PAGE_BLOCKS = (
-    "best-day",
-    "clicks",
-    "comments",
-    "daily-average",
-    "description",
-    "engagement-rate",
-    "impressions",
-    "monthly-engagements",
-    "monthly-impressions",
-    "name",
-    "period",
-    "photo",
-    "posts",
-    "reactions",
-    "reposts",
-    "top-posts",
-    "weekday-impressions",
-)
 DEFAULT_OUTPUT = "output"
 EXIT_INPUT = 1
 # Kept in step with year_wrap.render.THEMES, for the same reason.
@@ -123,13 +29,10 @@ THEMES = ("dark", "light")
 LOCALES = ("de", "en", "es", "fr", "pl", "uk")
 EXIT_OK = 0
 EXIT_USAGE = 2
-MAX_CPM = Decimal(100_000)
 MAX_DESCRIPTION_LENGTH = 160
 MAX_NAME_LENGTH = 80
 # The most a name takes of a file name.
 MAX_SLUG_LENGTH = 60
-MAX_TOPIC_LENGTH = 24
-MAX_TOPICS = 6
 # A photo given with a scheme is a URL; anything else is a file path.
 _URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 
@@ -221,22 +124,6 @@ def _parser() -> argparse.ArgumentParser:
         nargs="?",
     )
     render.add_argument(
-        "--cpm",
-        help=(
-            "cost per 1,000 impressions; turns on the ad-equivalent value, which is "
-            "drawn with this rate and marked as an estimate"
-        ),
-        metavar="RATE",
-        type=_cpm,
-    )
-    render.add_argument(
-        "--currency",
-        default="USD",
-        help="three-letter currency code for --cpm (default: USD)",
-        metavar="CODE",
-        type=_currency,
-    )
-    render.add_argument(
         "--demographics", action="store_true", help="draw the audience demographics block"
     )
     render.add_argument(
@@ -258,14 +145,6 @@ def _parser() -> argparse.ArgumentParser:
         help="first day of the period (default: first day of the export)",
         metavar="YYYY-MM-DD",
         type=_day,
-    )
-    render.add_argument(
-        "--hide",
-        action="append",
-        choices=BLOCKS,
-        default=[],
-        help="leave a block off the card; may be repeated",
-        metavar="BLOCK",
     )
     render.add_argument(
         "--locale",
@@ -316,24 +195,12 @@ def _parser() -> argparse.ArgumentParser:
         type=_day,
     )
     render.add_argument(
-        "--topic",
-        action="append",
-        default=[],
-        help=(
-            "a main topic of yours to draw on the second screen, up to 24 "
-            "characters; may be repeated up to 6 times. Topics are typed here: the "
-            "export has no post text to take them from"
-        ),
-        metavar="TEXT",
-        type=_topic,
-    )
-    render.add_argument(
         "--year",
         help="draw one calendar year; cannot be combined with --from or --to",
         metavar="YYYY",
         type=_year,
     )
-    render.epilog = "Blocks: " + ", ".join(BLOCKS) + ". Locales: " + ", ".join(LOCALES) + "."
+    render.epilog = "Locales: " + ", ".join(LOCALES) + "."
 
     github = commands.add_parser(
         "github-profile",
@@ -371,14 +238,6 @@ def _parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="overwrite output files that already exist"
     )
     github.add_argument(
-        "--hide",
-        action="append",
-        choices=GITHUB_BLOCKS,
-        default=[],
-        help="leave a block off the card; may be repeated",
-        metavar="BLOCK",
-    )
-    github.add_argument(
         "--locale",
         choices=LOCALES,
         help=(
@@ -414,18 +273,7 @@ def _parser() -> argparse.ArgumentParser:
         default="dark",
         help="colors of the card: dark or light (default: dark)",
     )
-    github.add_argument(
-        "--topic",
-        action="append",
-        default=[],
-        help=(
-            "a main topic of yours to draw on the second screen, up to 24 "
-            "characters; may be repeated up to 6 times"
-        ),
-        metavar="TEXT",
-        type=_topic,
-    )
-    github.epilog = "Blocks: " + ", ".join(GITHUB_BLOCKS) + ". Locales: " + ", ".join(LOCALES) + "."
+    github.epilog = "Locales: " + ", ".join(LOCALES) + "."
 
     repository = commands.add_parser(
         "github-repository",
@@ -473,14 +321,6 @@ def _parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="overwrite output files that already exist"
     )
     repository.add_argument(
-        "--hide",
-        action="append",
-        choices=REPOSITORY_BLOCKS,
-        default=[],
-        help="leave a block off the card; may be repeated",
-        metavar="BLOCK",
-    )
-    repository.add_argument(
         "--locale",
         choices=LOCALES,
         help=(
@@ -516,9 +356,7 @@ def _parser() -> argparse.ArgumentParser:
         default="dark",
         help="colors of the card: dark or light (default: dark)",
     )
-    repository.epilog = (
-        "Blocks: " + ", ".join(REPOSITORY_BLOCKS) + ". Locales: " + ", ".join(LOCALES) + "."
-    )
+    repository.epilog = "Locales: " + ", ".join(LOCALES) + "."
 
     page = commands.add_parser(
         "linkedin-page",
@@ -552,14 +390,6 @@ def _parser() -> argparse.ArgumentParser:
     )
     page.add_argument(
         "--force", action="store_true", help="overwrite output files that already exist"
-    )
-    page.add_argument(
-        "--hide",
-        action="append",
-        choices=PAGE_BLOCKS,
-        default=[],
-        help="leave a block off the card; may be repeated",
-        metavar="BLOCK",
     )
     page.add_argument(
         "--locale",
@@ -597,7 +427,7 @@ def _parser() -> argparse.ArgumentParser:
         default="dark",
         help="colors of the card: dark or light (default: dark)",
     )
-    page.epilog = "Blocks: " + ", ".join(PAGE_BLOCKS) + ". Locales: " + ", ".join(LOCALES) + "."
+    page.epilog = "Locales: " + ", ".join(LOCALES) + "."
 
     commands.add_parser(
         "github-script",
@@ -627,22 +457,6 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _cpm(text: str) -> Decimal:
-    try:
-        rate = Decimal(text)
-    except InvalidOperation:
-        raise argparse.ArgumentTypeError("expected a number") from None
-    if not rate.is_finite() or not 0 < rate <= MAX_CPM:
-        raise argparse.ArgumentTypeError("expected a rate above 0 and at most 100000")
-    return rate
-
-
-def _currency(text: str) -> str:
-    if not re.fullmatch(r"[A-Z]{3}", text):
-        raise argparse.ArgumentTypeError("expected three capital letters, such as USD")
-    return text
-
-
 def _day(text: str) -> date:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
         raise argparse.ArgumentTypeError("expected a date as YYYY-MM-DD")
@@ -663,13 +477,6 @@ def _description(text: str) -> str:
     return description
 
 
-def _topic(text: str) -> str:
-    topic = " ".join(text.split())
-    if not topic or len(topic) > MAX_TOPIC_LENGTH or not topic.isprintable():
-        raise argparse.ArgumentTypeError("expected 1 to 24 printable characters")
-    return topic
-
-
 def _name(text: str) -> str:
     name = " ".join(text.split())
     if not name or len(name) > MAX_NAME_LENGTH or not name.isprintable():
@@ -686,7 +493,7 @@ def _year(text: str) -> int:
 def _download_photo(arguments: argparse.Namespace) -> bytes | None:
     """Download the photo when it was given as a URL. Runs before the guard."""
     photo = getattr(arguments, "photo", None)
-    if photo is None or "photo" in arguments.hide or not _URL.match(photo):
+    if photo is None or not _URL.match(photo):
         return None
     # Imported only here: a run without a photo URL loads no networking code.
     from year_wrap import fetch
@@ -722,8 +529,6 @@ def _render(arguments: argparse.Namespace, downloaded: bytes | None) -> int:
 
     if arguments.year is not None and (arguments.period_from or arguments.period_to):
         raise UsageError("--year cannot be combined with --from or --to")
-    if len(arguments.topic) > MAX_TOPICS:
-        raise UsageError(f"at most {MAX_TOPICS} topics can be drawn")
 
     directory = Path(arguments.output_dir)
     if directory.exists() and not directory.is_dir():
@@ -737,16 +542,12 @@ def _render(arguments: argparse.Namespace, downloaded: bytes | None) -> int:
     report = aggregate.build(
         export,
         aggregate.Options(
-            cpm=arguments.cpm,
-            currency=arguments.currency,
             demographics=arguments.demographics,
             description=arguments.description,
-            hidden=frozenset(arguments.hide),
             locale=locale,
             name=arguments.name,
             photo=arguments.photo is not None,
             theme=arguments.theme,
-            topics=tuple(arguments.topic),
             period_from=arguments.period_from,
             period_to=arguments.period_to,
             year=arguments.year,
@@ -760,8 +561,6 @@ def _github(arguments: argparse.Namespace, downloaded: bytes | None) -> int:
     from year_wrap.github import present, reader
     from year_wrap.text import detect
 
-    if len(arguments.topic) > MAX_TOPICS:
-        raise UsageError(f"at most {MAX_TOPICS} topics can be drawn")
     directory = Path(arguments.output_dir)
     if directory.exists() and not directory.is_dir():
         raise UsageError("the output directory path exists and is not a directory")
@@ -774,12 +573,10 @@ def _github(arguments: argparse.Namespace, downloaded: bytes | None) -> int:
         contributions,
         present.Options(
             description=arguments.description,
-            hidden=frozenset(arguments.hide),
             locale=locale,
             name=arguments.name,
             photo=arguments.photo is not None,
             theme=arguments.theme,
-            topics=tuple(arguments.topic),
         ),
     )
     return _write(arguments, review, "github", downloaded)
@@ -801,7 +598,6 @@ def _page(arguments: argparse.Namespace, downloaded: bytes | None) -> int:
         content,
         page_present.Options(
             description=arguments.description,
-            hidden=frozenset(arguments.hide),
             locale=locale,
             name=arguments.name,
             photo=arguments.photo is not None,
@@ -828,7 +624,6 @@ def _repository(arguments: argparse.Namespace, downloaded: bytes | None) -> int:
         repo_present.Options(
             contributors=arguments.contributors,
             description=arguments.description,
-            hidden=frozenset(arguments.hide),
             locale=locale,
             name=arguments.name,
             photo=arguments.photo is not None,

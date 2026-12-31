@@ -4,7 +4,6 @@ import dataclasses
 import itertools
 from collections.abc import Callable
 from datetime import date
-from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -15,7 +14,6 @@ from make_fixtures import Grid
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
 
 from year_wrap import encode, paint, render
-from year_wrap.errors import UsageError
 from year_wrap.github import present as github_present
 from year_wrap.github import reader as github_reader
 from year_wrap.linkedin import aggregate, reader
@@ -27,7 +25,6 @@ from year_wrap.text import LOCALES, MONTHS
 EDGE = 20
 FOOTER_EDGE = 20
 EVERYTHING = Options(
-    cpm=Decimal("12.5"),
     demographics=True,
     description=(
         "A description that is far too long to fit on the two lines it is given, so "
@@ -35,12 +32,6 @@ EVERYTHING = Options(
     ),
     photo=True,
     name="Wolfeschlegelsteinhausenbergerdorff Wolfeschlegelsteinhausenbergerdorff the Elder",
-    topics=(
-        "Engineering leadership",
-        "Open source maintenance",
-        "Developer productivity",
-        "Python packaging",
-    ),
 )
 DARK = render.THEMES["dark"]
 MAX_GIF_BYTES = 5 * 1024 * 1024
@@ -55,6 +46,13 @@ def make(report: Report, page: str, photo: Image.Image | None = None) -> Card:
 
 def report_for(path: Path, options: Options = EVERYTHING) -> Report:
     return aggregate.build(reader.read(path), options)
+
+
+def drop(report: Report, *blocks: str) -> Report:
+    """The report as an export that lacks ``blocks`` would give it."""
+    return dataclasses.replace(
+        report, blocks=tuple(block for block in report.blocks if block not in blocks)
+    )
 
 
 def drawn_box(image: Image.Image) -> tuple[int, int, int, int]:
@@ -140,11 +138,9 @@ def test_each_block_is_drawn_on_its_screens(standard: Path) -> None:
         "name": {INTRO},
         "photo": {INTRO},
         "reached": {GROWTH},
-        "topics": {GROWTH},
-        # The footer is on every screen.
-        "period": set(PAGES),
     }
-    for block in report.blocks:
+    # The footer is on every screen, whatever the blocks.
+    for block in set(report.blocks) - {"period"}:
         expected = where.get(block, {STATS})
         for page, card in screens.items():
             assert changes(card, block) == (page in expected), (block, page)
@@ -169,11 +165,6 @@ def test_every_screen_ends_with_the_same_footer(standard: Path, worst_case: Path
 def test_no_credit_line(standard: Path) -> None:
     assert "credit" not in aggregate.BLOCKS
     assert not hasattr(render, "CREDIT")
-    # Without the period, nothing at all is drawn below the blocks.
-    report = aggregate.build(reader.read(standard), Options(hidden=frozenset({"period"})))
-    for card in cards(report):
-        assert card.bottom == render.HEIGHT - render._MARGIN
-        assert drawn_box(card.frame())[3] <= card.bottom
 
 
 @pytest.mark.parametrize("name", sorted(render.THEMES))
@@ -250,13 +241,11 @@ def test_figures_that_are_too_wide_are_set_smaller() -> None:
                 "impressions",
                 "monthly-followers",
                 "reached",
-                "topics",
             ),
         ),
         (
             STATS,
             (
-                "ad-value",
                 "best-day",
                 "daily-average",
                 "demographics",
@@ -271,19 +260,17 @@ def test_figures_that_are_too_wide_are_set_smaller() -> None:
 def test_every_combination_of_optional_blocks_fits(
     worst_case: Path, page: str, optional: tuple[str, ...]
 ) -> None:
-    export = reader.read(worst_case)
+    report = report_for(worst_case)
     for size in range(len(optional) + 1):
-        for hidden in itertools.combinations(optional, size):
-            options = dataclasses.replace(EVERYTHING, hidden=frozenset(hidden))
-            card = make(aggregate.build(export, options), page, make_photo())
-            assert card.content_bottom <= card.bottom, hidden
+        for missing in itertools.combinations(optional, size):
+            card = make(drop(report, *missing), page, make_photo())
+            assert card.content_bottom <= card.bottom, missing
 
 
-def test_hidden_blocks_leave_no_placeholder(standard: Path) -> None:
-    export = reader.read(standard)
-    hidden = frozenset({"best-day", "daily-average", "engagement-rate"})
-    full = make(aggregate.build(export, Options()), STATS)
-    reduced = make(aggregate.build(export, Options(hidden=hidden)), STATS)
+def test_missing_blocks_leave_no_placeholder(standard: Path) -> None:
+    report = aggregate.build(reader.read(standard), Options())
+    full = make(report, STATS)
+    reduced = make(drop(report, "best-day", "daily-average", "engagement-rate"), STATS)
     assert len(reduced._blocks) == len(full._blocks) - 1
     tops = reduced._positions
     heights = [block.height + (reduced._flex if block.flex else 0) for block in reduced._blocks]
@@ -296,8 +283,8 @@ def test_hidden_blocks_leave_no_placeholder(standard: Path) -> None:
 def test_tiles_and_panels_reflow(standard: Path) -> None:
     export = reader.read(standard)
 
-    def counts(hidden: set[str]) -> tuple[int, int, int, int]:
-        report = aggregate.build(export, Options(hidden=frozenset(hidden)))
+    def counts(missing: set[str]) -> tuple[int, int, int, int]:
+        report = drop(aggregate.build(export, Options()), *missing)
         for card in cards(report):
             assert_edges_clear(card.frame())
         review = present(report)
@@ -400,8 +387,8 @@ def test_long_period_is_scaled_by_month(standard: Path, worst_case: Path) -> Non
 def test_every_month_is_named_under_the_curve(
     standard: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    hidden = frozenset({"monthly-engagements", "monthly-followers"})
-    card = make(report_for(standard, Options(hidden=hidden)), GROWTH)
+    report = drop(report_for(standard, Options()), "monthly-engagements", "monthly-followers")
+    card = make(report, GROWTH)
     drawn: list[str] = []
 
     def record(_draw: object, _position: object, text: str, **_style: object) -> None:
@@ -425,8 +412,7 @@ def test_short_period_is_scaled_by_week(standard: Path) -> None:
 
 
 def test_only_the_tallest_bar_has_the_full_accent(standard: Path) -> None:
-    hidden = frozenset({"monthly-impressions"})
-    review = present(report_for(standard, Options(hidden=hidden)))
+    review = present(drop(report_for(standard, Options()), "monthly-impressions"))
     card = Card(review, STATS)
     top = card._positions[1] + 60
     bars = card.frame().crop((0, top, render.WIDTH, top + card._flex))
@@ -486,21 +472,17 @@ def test_margins_are_the_same_on_every_screen(standard: Path, theme: str) -> Non
     contributions = github_reader.read(standard.with_name("github.json"))
     photo = make_photo()
     screens = []
-    for topics in ((), ("Python", "Security")):
-        for demographics in (False, True):
-            options = Options(
-                demographics=demographics,
-                description="One line",
-                name="Jane",
-                photo=True,
-                theme=theme,
-                topics=topics,
-            )
-            screens += [make(aggregate.build(export, options), page, photo) for page in PAGES]
-        github = github_present.Options(photo=True, theme=theme, topics=topics)
-        screens += [
-            Card(github_present.build(contributions, github), page, photo) for page in PAGES
-        ]
+    for demographics in (False, True):
+        options = Options(
+            demographics=demographics,
+            description="One line",
+            name="Jane",
+            photo=True,
+            theme=theme,
+        )
+        screens += [make(aggregate.build(export, options), page, photo) for page in PAGES]
+    github = github_present.Options(photo=True, theme=theme)
+    screens += [Card(github_present.build(contributions, github), page, photo) for page in PAGES]
     for card in screens:
         blocks = card.frame().crop((0, 0, render.WIDTH, card.bottom + 20))
         left, top, right, bottom = drawn_box(blocks)
@@ -562,39 +544,9 @@ def test_description_wraps_to_two_lines_and_is_cut_after_that() -> None:
     assert font.getlength(render.wrap("W" * 200, font, 936, 2)[0]) <= 936
 
 
-def test_topics_wrap_to_two_lines_and_no_further(standard: Path) -> None:
-    assert render.topic_rows(("Python", "Open source")) == [["Python", "Open source"]]
-    assert len(render.topic_rows(EVERYTHING.topics)) == 2
-    too_many = tuple(f"A FAIRLY WIDE TOPIC NO {number}" for number in range(6))
-    with pytest.raises(UsageError, match="two lines"):
-        render.topic_rows(too_many)
-    report = aggregate.build(reader.read(standard), Options(topics=too_many))
-    with pytest.raises(UsageError):
-        make(report, GROWTH)
-    # The topics are on the second screen only, so the others still lay out.
-    make(report, INTRO)
-    make(report, STATS)
-
-
-def test_topics_appear_one_after_another(standard: Path) -> None:
-    options = Options(topics=("Security", "GRC", "Mentoring"))
-    report = aggregate.build(reader.read(standard), options)
-    card = make(report, GROWTH)
-    blocks = tuple(block for block in report.blocks if block != "topics")
-    without = make(dataclasses.replace(report, blocks=blocks), GROWTH)
-    assert len(card._blocks) == len(without._blocks) + 1
-    top = card._positions[-1] + 38
-    chips = [
-        drawn_box(card.frame(moment).crop((0, top, render.WIDTH, card.content_bottom)))[2]
-        for moment in (0.25, 0.35, 0.45)
-    ]
-    assert chips == sorted(chips) and len(set(chips)) == 3
-    assert_edges_clear(card.frame())
-
-
 def test_only_the_footer(standard: Path) -> None:
-    hidden = frozenset(aggregate.BLOCKS) - {"period"}
-    for card in cards(aggregate.build(reader.read(standard), Options(hidden=hidden))):
+    report = aggregate.build(reader.read(standard), Options())
+    for card in cards(dataclasses.replace(report, blocks=("period",))):
         assert_edges_clear(card.frame())
 
 
@@ -715,10 +667,9 @@ def test_intro_is_laid_out_alike_whatever_the_text_and_the_source(standard: Path
     linkedin = report_for(standard, dataclasses.replace(EVERYTHING, description="One line"))
     github = github_present.build(
         github_reader.read(standard.with_name("github.json")),
-        github_present.Options(
-            description="Two lines of text " * 8, hidden=frozenset({"workplace"}), photo=True
-        ),
+        github_present.Options(description="Two lines of text " * 8, photo=True),
     )
+    github = dataclasses.replace(github, workplace=None)
     without = report_for(standard, dataclasses.replace(EVERYTHING, description=None))
     photo = make_photo()
     layouts = {
@@ -735,16 +686,10 @@ def test_intro_is_laid_out_alike_whatever_the_text_and_the_source(standard: Path
 def test_a_workplace_adds_one_line_under_the_name(standard: Path) -> None:
     contributions = github_reader.read(standard.with_name("github.json"))
     photo = make_photo()
-    plain, placed = (
-        Card(
-            github_present.build(
-                contributions, github_present.Options(hidden=frozenset(hidden), photo=True)
-            ),
-            INTRO,
-            photo,
-        )
-        for hidden in ({"workplace"}, set())
-    )
+    review = github_present.build(contributions, github_present.Options(photo=True))
+    assert review.workplace
+    plain = Card(dataclasses.replace(review, workplace=None), INTRO, photo)
+    placed = Card(review, INTRO, photo)
     assert plain.frame().tobytes() != placed.frame().tobytes()
     grown = [
         after.height - before.height

@@ -9,10 +9,10 @@ import pytest
 from conftest import Build
 
 from year_wrap import cli
-from year_wrap.linkedin import aggregate
 
 NAMED = "AggregateAnalytics_Jane Example_2026-01-01_2026-12-31.xlsx"
-QUIET = ["--hide", "name"]
+# One name for both, so that the names of the files do not differ.
+SAME = ["--name", "Sample Name"]
 
 
 def run(*arguments: object) -> int:
@@ -72,8 +72,8 @@ def test_summary_flag_adds_the_summary(standard: Path, tmp_path: Path) -> None:
 
 def test_output_names_do_not_depend_on_the_input_name(build: Build, tmp_path: Path) -> None:
     first, second = tmp_path / "first", tmp_path / "second"
-    assert run("linkedin-profile", build(NAMED), first, "--summary", *QUIET) == 0
-    assert run("linkedin-profile", build("other.xlsx"), second, "--summary", *QUIET) == 0
+    assert run("linkedin-profile", build(NAMED), first, "--summary", *SAME) == 0
+    assert run("linkedin-profile", build("other.xlsx"), second, "--summary", *SAME) == 0
     names = sorted(path.name for path in first.iterdir())
     assert names == sorted(path.name for path in second.iterdir())
     for name in names:
@@ -109,18 +109,13 @@ def test_unusable_input_exits_1_and_writes_nothing(
     "arguments",
     [
         [],
-        ["linkedin-profile", "EXPORT", "OUT", "--cpm", "0"],
-        ["linkedin-profile", "EXPORT", "OUT", "--currency", "dollars"],
         ["linkedin-profile", "EXPORT", "OUT", "--from", "01/02/2026"],
-        ["linkedin-profile", "EXPORT", "OUT", "--hide", "everything"],
         ["linkedin-profile", "EXPORT", "OUT", "--locale", "xx"],
         ["linkedin-profile", "EXPORT", "OUT", "--name", " "],
         ["linkedin-profile", "EXPORT", "OUT", "--no-animation"],
         ["linkedin-profile", "EXPORT", "OUT", "--description", " "],
         ["linkedin-profile", "EXPORT", "OUT", "--description", "x" * 161],
         ["linkedin-profile", "EXPORT", "OUT", "--theme", "sepia"],
-        ["linkedin-profile", "EXPORT", "OUT", "--topic", "A topic that is longer than allowed"],
-        ["linkedin-profile", "EXPORT", "OUT", *["--topic", "Python"] * 7],
         ["linkedin-profile", "EXPORT", "OUT", "--year", "26"],
         ["linkedin-profile", "EXPORT", "OUT", "--year", "2026", "--to", "2026-02-01"],
         ["unknown"],
@@ -161,8 +156,7 @@ def test_files_are_named_after_the_platform_and_the_name(
         "linkedin-zoë-o-neil-sm1th-б-2026-dark.gif"
     ]
     assert written("--name", "x" * 70 + " y") == [f"linkedin-{'x' * 60}-2026-dark.gif"]
-    # A card without a name has none in its file name.
-    assert written("--hide", "name") == ["linkedin-2026-dark.gif"]
+    # A name with no letter or digit leaves none in the file name.
     assert written("--name", "!!!") == ["linkedin-2026-dark.gif"]
     assert "Jane" not in capsys.readouterr().out
 
@@ -214,27 +208,9 @@ def test_summary(build: Build, tmp_path: Path) -> None:
         assert absent not in text
 
 
-def test_summary_leaves_out_hidden_totals(standard: Path, tmp_path: Path) -> None:
-    hidden = (
-        "best-day",
-        "daily-average",
-        "engagement-rate",
-        "followers",
-        "monthly-engagements",
-        "monthly-followers",
-    )
-    arguments = ["--summary", "--hide", "reached"]
-    for block in hidden:
-        arguments += ["--hide", block]
-    assert run("linkedin-profile", standard, tmp_path, *arguments) == 0
-    summary = json.loads((tmp_path / "linkedin-2026-dark.json").read_text())
-    assert sorted(summary["totals"]) == ["engagements", "impressions"]
-    assert all(sorted(bucket) == ["from", "impressions", "to"] for bucket in summary["buckets"])
-
-
 def test_runs_are_byte_identical(build: Build, tmp_path: Path) -> None:
     export = build(NAMED)
-    arguments = ["--summary", "--demographics", "--cpm", "9.99"]
+    arguments = ["--summary", "--demographics"]
     assert run("linkedin-profile", export, tmp_path / "a", *arguments) == 0
     assert run("linkedin-profile", export, tmp_path / "b", *arguments) == 0
     for name in ("linkedin-jane-example-2026-dark.gif", "linkedin-jane-example-2026-dark.json"):
@@ -279,11 +255,6 @@ def test_schema_help_states_the_exception() -> None:
     assert "schema" in help_text
     with pytest.raises(SystemExit):
         cli._parser().parse_args(["schema", "--help"])
-
-
-def test_block_names_match() -> None:
-    assert cli.BLOCKS == aggregate.BLOCKS
-    assert list(cli.BLOCKS) == sorted(cli.BLOCKS)
 
 
 def test_module_entry_point() -> None:
@@ -335,7 +306,7 @@ def test_locale_comes_from_the_environment_or_the_option(
 def test_photo_and_description_are_drawn_when_given(
     standard: Path, photo_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    plain, full, hidden = tmp_path / "plain", tmp_path / "full", tmp_path / "hidden"
+    plain, full = tmp_path / "plain", tmp_path / "full"
     assert run("linkedin-profile", standard, plain, "--summary") == 0
     given = ["--photo", photo_path, "--description", "Maintainer of things", "--summary"]
     assert run("linkedin-profile", standard, full, *given) == 0
@@ -353,16 +324,6 @@ def test_photo_and_description_are_drawn_when_given(
     # What the user supplies is drawn, not recorded.
     for absent in ("Maintainer", "photo.jpg", str(photo_path)):
         assert absent not in text
-
-    assert (
-        run(
-            "linkedin-profile", standard, hidden, *given, "--hide", "photo", "--hide", "description"
-        )
-        == 0
-    )
-    assert (hidden / "linkedin-2026-dark.gif").read_bytes() == (
-        plain / "linkedin-2026-dark.gif"
-    ).read_bytes()
 
 
 def test_unusable_photo_exits_1_and_writes_nothing(
@@ -422,14 +383,6 @@ def test_photo_url_is_downloaded_before_the_export_is_opened(
         by_path / "linkedin-2026-dark.gif"
     ).read_bytes()
 
-    # A hidden photo is not downloaded.
-    order.clear()
-    assert (
-        run("linkedin-profile", standard, tmp_path / "hidden", "--photo", url, "--hide", "photo")
-        == 0
-    )
-    assert order == ["read"]
-
 
 def test_failed_download_stops_before_the_export_is_opened(
     standard: Path,
@@ -472,31 +425,6 @@ def test_theme_option(standard: Path, tmp_path: Path) -> None:
         assert json.loads(summary)["theme"] == expected
     assert files["default"] == files["dark"] != files["light"]
     assert cli.THEMES == tuple(sorted(__import__("year_wrap.render").render.THEMES))
-
-
-def test_topics_are_drawn_when_given(
-    standard: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    plain, full = tmp_path / "plain", tmp_path / "full"
-    assert run("linkedin-profile", standard, plain) == 0
-    topics = ["--topic", "Security", "--topic", "GRC", "--topic", "Open source", "--summary"]
-    assert run("linkedin-profile", standard, full, *topics) == 0
-    assert (plain / "linkedin-2026-dark.gif").read_bytes() != (
-        full / "linkedin-2026-dark.gif"
-    ).read_bytes()
-    text = (full / "linkedin-2026-dark.json").read_text()
-    assert "topics" in json.loads(text)["blocks"]
-    # What the user types is drawn, not recorded.
-    assert "Security" not in text and "GRC" not in text
-    capsys.readouterr()
-
-    out = tmp_path / "out"
-    too_long: list[object] = []
-    for number in range(6):
-        too_long += ["--topic", f"A FAIRLY WIDE TOPIC NO {number}"]
-    assert run("linkedin-profile", standard, out, *too_long) == 2
-    assert not out.exists()
-    assert "two lines" in capsys.readouterr().err
 
 
 def test_files_are_named_after_the_year_and_the_theme(

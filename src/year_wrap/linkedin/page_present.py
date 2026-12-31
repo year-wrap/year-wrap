@@ -38,7 +38,6 @@ class Options:
     """What the user asked for."""
 
     description: str | None = None
-    hidden: frozenset[str] = frozenset()
     locale: str = DEFAULT_LOCALE
     # The export does not hold the name of the page.
     name: str | None = None
@@ -60,20 +59,12 @@ def build(content: Content, options: Options) -> Review:
     blocks: set[str] = set()
     skipped: list[tuple[str, str]] = []
 
-    def wanted(block: str) -> bool:
-        return block not in options.hidden
-
-    def shown(block: str) -> bool:
-        if wanted(block):
-            blocks.add(block)
-        return wanted(block)
-
     if options.name:
-        shown("name")
+        blocks.add("name")
     if options.description:
-        shown("description")
+        blocks.add("description")
     if options.photo:
-        shown("photo")
+        blocks.add("photo")
 
     totals = []
     for block, icon, label, value in (
@@ -82,13 +73,13 @@ def build(content: Content, options: Options) -> Review:
         ("reposts", "repeat-2", "reposts", sum(day.reposts for day in days)),
         ("clicks", "mouse-pointer-click", "clicks", sum(day.clicks for day in days)),
     ):
-        if shown(block):
-            totals.append(Tile(icon, label, value))
+        blocks.add(block)
+        totals.append(Tile(icon, label, value))
 
     per_engagement = tuple(sum(engagements[index] for index in positions) for _, positions in parts)
     overview = []
-    if shown("monthly-engagements"):
-        overview.append(Chart("heart", f"ENGAGEMENTS PER {kind.upper()}", per_engagement))
+    blocks.add("monthly-engagements")
+    overview.append(Chart("heart", f"ENGAGEMENTS PER {kind.upper()}", per_engagement))
 
     # Engagements per 100 impressions, in tenths of a percent, rounded half up.
     rate = (sum(engagements) * 2000 + total) // (2 * total) if total else None
@@ -96,62 +87,60 @@ def build(content: Content, options: Options) -> Review:
     average = (2 * total + len(days)) // (2 * len(days))
 
     tiles = []
-    if rate is not None and shown("engagement-rate"):
+    if rate is not None:
+        blocks.add("engagement-rate")
         tiles.append(Tile("trending-up", "engagement rate", rate, percent=True))
-    if shown("daily-average"):
-        tiles.append(Tile("calendar", "avg impressions / day", average))
-    if shown("best-day"):
-        label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
-        tiles.append(Tile("trophy", label, impressions[best]))
+    blocks.add("daily-average")
+    tiles.append(Tile("calendar", "avg impressions / day", average))
+    blocks.add("best-day")
+    label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
+    tiles.append(Tile("trophy", label, impressions[best]))
     # Every post of the export, whether or not anyone saw it.
     posts = len(content.posts or ())
-    if wanted("posts"):
-        if posts:
-            blocks.add("posts")
-            tiles.append(Tile("file-text", "posts", posts))
-        else:
-            skipped.append(("posts", "no post in the export"))
+    if posts:
+        blocks.add("posts")
+        tiles.append(Tile("file-text", "posts", posts))
+    else:
+        skipped.append(("posts", "no post in the export"))
 
     per_division = tuple(sum(impressions[index] for index in positions) for _, positions in parts)
     charts = []
-    if shown("monthly-impressions"):
-        charts.append(Chart("eye", f"IMPRESSIONS PER {kind.upper()}", per_division))
+    blocks.add("monthly-impressions")
+    charts.append(Chart("eye", f"IMPRESSIONS PER {kind.upper()}", per_division))
     per_weekday = [0] * len(WEEKDAYS)
     for day in days:
         per_weekday[day.day.weekday()] += day.impressions
-    if shown("weekday-impressions"):
-        charts.append(
-            Chart("calendar-days", "IMPRESSIONS PER WEEKDAY", tuple(per_weekday), labels=WEEKDAYS)
-        )
+    blocks.add("weekday-impressions")
+    charts.append(
+        Chart("calendar-days", "IMPRESSIONS PER WEEKDAY", tuple(per_weekday), labels=WEEKDAYS)
+    )
 
     # Posts are known by their day only: no title, link or author is read.
     ranking = None
-    if wanted("top-posts"):
-        ranked = sorted(
-            (post for post in content.posts or () if post.impressions),
-            key=lambda post: (-post.impressions, -post.engagements),
-        )[:MAX_POSTS]
-        if ranked:
-            blocks.add("top-posts")
-            ranking = Ranking(
-                icon="star",
-                rows=tuple(
-                    Ranked(
-                        figures=(
-                            (post.impressions, " impressions"),
-                            (post.engagements, " engagements"),
-                        ),
-                        lead=format_date(post.created) if post.created else "\N{EM DASH}",
-                    )
-                    for post in ranked
-                ),
-                title="TOP POSTS",
-            )
-        else:
-            skipped.append(("top-posts", "no post with impressions in the export"))
+    ranked = sorted(
+        (post for post in content.posts or () if post.impressions),
+        key=lambda post: (-post.impressions, -post.engagements),
+    )[:MAX_POSTS]
+    if ranked:
+        blocks.add("top-posts")
+        ranking = Ranking(
+            icon="star",
+            rows=tuple(
+                Ranked(
+                    figures=(
+                        (post.impressions, " impressions"),
+                        (post.engagements, " engagements"),
+                    ),
+                    lead=format_date(post.created) if post.created else "\N{EM DASH}",
+                )
+                for post in ranked
+            ),
+            title="TOP POSTS",
+        )
+    else:
+        skipped.append(("top-posts", "no post with impressions in the export"))
 
-    with_counter = shown("impressions")
-    footer = shown("period")
+    blocks.update(("impressions", "period"))
     sponsored = sum(day.sponsored for day in days)
     summary: dict[str, object] = {
         "ai_generated": False,
@@ -194,18 +183,12 @@ def build(content: Content, options: Options) -> Review:
         brand=BRAND,
         bucket_kind=kind,
         charts=tuple(charts),
-        counter=Tile("eye", "impressions", total) if with_counter else None,
-        curve=(
-            Curve("eye", "IMPRESSIONS", tuple(itertools.accumulate(impressions)))
-            if with_counter
-            else None
-        ),
+        counter=Tile("eye", "impressions", total),
+        curve=Curve("eye", "IMPRESSIONS", tuple(itertools.accumulate(impressions))),
         curves=(),
         dates=dates,
         description=options.description if "description" in blocks else None,
         divisions=tuple(division for division, _ in parts),
-        estimate=None,
-        footer=footer,
         locale=locale,
         name=options.name if "name" in blocks else None,
         overview=tuple(overview),
@@ -218,7 +201,6 @@ def build(content: Content, options: Options) -> Review:
         table=None,
         theme=options.theme,
         tiles=tuple(tiles),
-        topics=(),
         totals=tuple(totals),
         warnings=(),
         workplace=None,
