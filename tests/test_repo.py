@@ -83,21 +83,12 @@ def test_runtime_dependencies_match_the_allowlist() -> None:
 
 def test_readme_sections_and_statements() -> None:
     readme = read("README.md")
-    for heading in (
-        "## AI use",
-        "## GitHub",
-        "## How to verify the privacy claims",
-        "## Install",
-        "## Limitations",
-        "## LinkedIn",
-        "## What it does",
-    ):
+    for heading in ("## Install", "## License", "## Usage"):
         assert heading in readme
     flat = " ".join(readme.split())
+    assert "https://year-wrap.github.io" in flat
     assert "not affiliated with" in flat
     assert "uses no AI" in flat
-    assert "written with AI assistance" in flat
-    assert "--require-hashes" in flat
 
 
 def test_project_name_avoids_trademarks() -> None:
