@@ -118,9 +118,11 @@ The same tool makes a card from GitHub contributions:
 python scripts/run.py github-profile FILE [OUTPUT_DIR] [options]
 ```
 
-`FILE` is a JSON file the user saved with the `gh api graphql` command in the
-project README. If they do not have it, show them that command and let them run
-it; do not run it yourself and do not read the file. It holds their contribution
+`FILE` is a JSON file the user saved with
+`year-wrap github-script | sh -s -- profile YEAR`: the tool prints a shell
+script, and the GitHub CLI makes the requests. If they do not have it, show
+them that command and let them run it; do not run it yourself and do not read
+the file. It holds their contribution
 counts, private ones included. The options are `--description`, `--force`,
 `--hide`, `--locale`, `--name`, `--photo`, `--summary`, `--theme` and `--topic`,
 with the same meaning as above.
@@ -133,11 +135,12 @@ A card about one repository instead of one person:
 python scripts/run.py github-repository FILE [OUTPUT_DIR] [options]
 ```
 
-`FILE` is a JSON file the user saved with the `gh api graphql --paginate`
-commands in the "GitHub repository" section of the project README. Show them
-those commands and let them run them; do not run them yourself and do not read
-the file. The options are `--contributors`, `--description`, `--force`,
-`--hide`, `--locale`, `--name`, `--photo`, `--summary` and `--theme`.
+`FILE` is a JSON file the user saved with
+`year-wrap github-script | sh -s -- repository OWNER/NAME YEAR`, the same
+script. Show them that
+command and let them run it; do not run it yourself and do not read the file.
+The options are `--contributors`, `--description`, `--force`, `--hide`,
+`--locale`, `--name`, `--photo`, `--summary` and `--theme`.
 `--contributors` names the five accounts with the most commits, which puts
 other people on the card: pass it only if the user asks for it.
 

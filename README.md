@@ -91,61 +91,23 @@ If it is not, run `gh auth login`.
 
 ### Step 2: Save your contributions
 
-Set the dates to the year you want, in the first two variables and in the
-search line, and run:
+The package carries a shell script that asks GitHub for the data.
+`year-wrap github-script` prints it; pipe it to `sh` with the year:
 
 ```sh
-gh api graphql \
-  -f from=2026-01-01T00:00:00Z -f to=2026-12-31T23:59:59Z \
-  -f merged='author:@me is:pr is:merged merged:2026-01-01..2026-12-31' \
-  -f query='
-query($from: DateTime!, $to: DateTime!, $merged: String!) {
-  viewer {
-    login
-    name
-    bio
-    contributionsCollection(from: $from, to: $to) {
-      totalCommitContributions
-      totalIssueContributions
-      totalPullRequestContributions
-      totalPullRequestReviewContributions
-      totalRepositoriesWithContributedCommits
-      totalRepositoryContributions
-      contributionCalendar {
-        totalContributions
-        weeks { contributionDays { date contributionCount } }
-      }
-      restrictedContributionsCount
-      commitContributionsByRepository(maxRepositories: 100) {
-        repository { nameWithOwner isPrivate primaryLanguage { name } }
-        contributions { totalCount }
-      }
-      issueContributionsByRepository(maxRepositories: 100) {
-        repository { nameWithOwner isPrivate primaryLanguage { name } }
-        contributions { totalCount }
-      }
-      pullRequestContributionsByRepository(maxRepositories: 100) {
-        repository { nameWithOwner isPrivate primaryLanguage { name } }
-        contributions { totalCount }
-      }
-      pullRequestReviewContributionsByRepository(maxRepositories: 100) {
-        repository { nameWithOwner isPrivate primaryLanguage { name } }
-        contributions { totalCount }
-      }
-    }
-  }
-  pullRequestsMerged: search(query: $merged, type: ISSUE) { issueCount }
-}' > github-2026.json
+year-wrap github-script | sh -s -- profile 2026
 ```
 
-- `from` and `to` also set the period of the card. GitHub allows at most one
-  year per query.
-- If the year is not over, set `to` and the end of the search to today.
-  Otherwise the days to come are in the file as zeros.
-- `viewer` is you, so the counts include your private contributions if your
-  token can see them.
-- On Windows, use PowerShell 7. Older versions save the file in an encoding the
-  tool does not read.
+This writes `github-profile-2026.json` to the current directory and prints the
+command for the next step, with the address of your avatar filled in.
+
+- year-wrap makes no request: `gh` does, as the script tells it to. To read the
+  script first, run `year-wrap github-script` on its own.
+- The script only reads from GitHub, with one query. It asks for at most one
+  year, which is what GitHub allows.
+- If the year is not over, the period ends today.
+- The counts include your private contributions if your token can see them.
+- On Windows, run it in Git Bash, which comes with Git for Windows.
 
 The file holds your contribution counts per day, and may name private
 repositories. Keep it out of public places; git does not ignore it for you.
@@ -153,7 +115,7 @@ repositories. Keep it out of public places; git does not ignore it for you.
 ### Step 3: Make the card
 
 ```sh
-year-wrap github-profile github-2026.json
+year-wrap github-profile github-profile-2026.json
 ```
 
 This writes `output/github-<your name>-2026-dark.gif` and prints its path. Your
@@ -161,16 +123,11 @@ name and bio come from the file.
 
 ### Step 4: Adjust it (optional)
 
-Print the address of your avatar:
+Pass the address of your avatar, which the script printed, with any other
+[options](#options):
 
 ```sh
-gh api user --jq .avatar_url
-```
-
-Then pass it with any other [options](#options):
-
-```sh
-year-wrap github-profile github-2026.json --force --theme light \
+year-wrap github-profile github-profile-2026.json --force --theme light \
   --photo "https://avatars.githubusercontent.com/u/<your id>?v=4" \
   --topic Python --topic Security
 ```
@@ -217,132 +174,45 @@ A card about one repository instead of one person: any repository your `gh`
 account can read. The tool does not call GitHub here either. Sign in as in
 [step 1 above](#step-1-sign-in-to-the-github-cli).
 
-### Step 1: Save the commits
+### Step 1: Save the data
 
-Set the owner, the name and the dates, in the variables and in the four search
-lines, and run. The two lines ending in `Before` take the same dates a year
-earlier, for the comparison with the year before:
+Pipe the same script to `sh`, with the owner, the name and the year:
 
 ```sh
-gh api graphql --paginate \
-  -f owner=OWNER -f name=NAME \
-  -f since=2026-01-01T00:00:00Z -f until=2026-12-31T23:59:59Z \
-  -f merged='repo:OWNER/NAME is:pr is:merged merged:2026-01-01..2026-12-31' \
-  -f closed='repo:OWNER/NAME is:issue is:closed closed:2026-01-01..2026-12-31' \
-  -f mergedBefore='repo:OWNER/NAME is:pr is:merged merged:2025-01-01..2025-12-31' \
-  -f closedBefore='repo:OWNER/NAME is:issue is:closed closed:2025-01-01..2025-12-31' \
-  -f query='
-query($owner: String!, $name: String!, $since: GitTimestamp!, $until: GitTimestamp!,
-      $merged: String!, $closed: String!, $mergedBefore: String!, $closedBefore: String!,
-      $endCursor: String) {
-  repository(owner: $owner, name: $name) {
-    nameWithOwner
-    description
-    isPrivate
-    languages(first: 10, orderBy: {field: SIZE, direction: DESC}) {
-      edges { size node { name } }
-    }
-    releases(first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
-      nodes { publishedAt isDraft }
-    }
-    defaultBranchRef { target { ... on Commit {
-      history(first: 100, since: $since, until: $until, after: $endCursor) {
-        totalCount
-        pageInfo { hasNextPage endCursor }
-        nodes { committedDate additions deletions author { user { login } } }
-      }
-    } } }
-  }
-  issuesClosed: search(query: $closed, type: ISSUE) { issueCount }
-  pullRequestsMerged: search(query: $merged, type: ISSUE) { issueCount }
-  issuesClosedBefore: search(query: $closedBefore, type: ISSUE) { issueCount }
-  pullRequestsMergedBefore: search(query: $mergedBefore, type: ISSUE) { issueCount }
-}' > repository-2026.json
+year-wrap github-script | sh -s -- repository OWNER/NAME 2026
 ```
 
-- `--paginate` fetches the commits a hundred at a time. Allow about a minute
-  for every 1,500 commits.
-- Only the default branch is counted.
-- The file names the account of every commit author. Keep it out of public
-  places if the repository is private.
+This writes `github-repository-OWNER-NAME-2026.json` to the current directory
+and prints the command for the next step, with the address of the owner's
+avatar filled in. The script only reads from GitHub. It fetches, a hundred at a
+time:
 
-### Step 2: Add the stars
+- the commits of the year on the default branch, with the counts of pull
+  requests merged and issues closed;
+- every star the repository ever got, and every fork that still exists, of
+  which the tool counts those of the period;
+- the day and the author of every commit of the year before, which is how
+  GitHub lets contributors be counted.
 
-This appends to the same file; note the `>>`. Skip it to leave stars off the
-card.
+Allow about a minute for every 1,500 commits, and longer for a repository with
+tens of thousands of stars. If the year is not over, the period ends today.
 
-```sh
-gh api graphql --paginate -f owner=OWNER -f name=NAME -f query='
-query($owner: String!, $name: String!, $endCursor: String) {
-  repository(owner: $owner, name: $name) {
-    stargazers(first: 100, after: $endCursor, orderBy: {field: STARRED_AT, direction: DESC}) {
-      pageInfo { hasNextPage endCursor }
-      edges { starredAt }
-    }
-  }
-}' >> repository-2026.json
-```
+The file names the account of every commit author. Keep it out of public
+places if the repository is private.
 
-It fetches every star the repository ever got, a hundred at a time, and the
-tool counts those of the period. On a repository with tens of thousands of
-stars this takes a while.
-
-### Step 3: Add the forks
-
-This appends to the same file too. Skip it to leave forks off the card.
+### Step 2: Make the card
 
 ```sh
-gh api graphql --paginate -f owner=OWNER -f name=NAME -f query='
-query($owner: String!, $name: String!, $endCursor: String) {
-  repository(owner: $owner, name: $name) {
-    forks(first: 100, after: $endCursor, orderBy: {field: CREATED_AT, direction: DESC}) {
-      pageInfo { hasNextPage endCursor }
-      nodes { createdAt }
-    }
-  }
-}' >> repository-2026.json
-```
-
-It fetches the date of every fork that still exists, and the tool counts those
-of the period.
-
-### Step 4: Add the contributors of the year before
-
-This appends to the same file too. Set the dates to the year before. Skip it to
-leave the change in contributors off the card.
-
-```sh
-gh api graphql --paginate -f owner=OWNER -f name=NAME \
-  -f since=2025-01-01T00:00:00Z -f until=2025-12-31T23:59:59Z -f query='
-query($owner: String!, $name: String!, $since: GitTimestamp!, $until: GitTimestamp!,
-      $endCursor: String) {
-  previous: repository(owner: $owner, name: $name) {
-    defaultBranchRef { target { ... on Commit {
-      history(first: 100, since: $since, until: $until, after: $endCursor) {
-        pageInfo { hasNextPage endCursor }
-        nodes { committedDate author { user { login } } }
-      }
-    } } }
-  }
-}' >> repository-2026.json
-```
-
-It fetches the day and the author of every commit of that year, which is how
-GitHub lets contributors be counted.
-
-### Step 5: Make the card
-
-```sh
-year-wrap github-repository repository-2026.json
+year-wrap github-repository github-repository-OWNER-NAME-2026.json
 ```
 
 This writes `output/github-<owner>-<name>-2026-dark.gif`. The name and the
-description come from the file. For a picture, print the avatar of the owner and
-pass it:
+description come from the file. For a picture, pass the address the script
+printed:
 
 ```sh
-gh api repos/OWNER/NAME --jq .owner.avatar_url
-year-wrap github-repository repository-2026.json --force --photo "<that address>"
+year-wrap github-repository github-repository-OWNER-NAME-2026.json --force \
+  --photo "<that address>"
 ```
 
 The period ends on the day of the last commit (or of a later star, fork or release
@@ -357,8 +227,8 @@ times or more is written as a multiple, such as "12×". Nothing is shown for a
 figure the file does not have for the year before, or that was zero then.
 
 Contributors are compared over the same days a year earlier, so a card made in
-October compares January to October of both years. The two searches cannot be
-checked that way: give them the same span of dates yourself. Pass
+October compares January to October of both years. The script asks for the
+counts of pull requests and issues over the same span. Pass
 `--hide previous-year` to leave the comparisons off.
 
 ### Naming contributors
@@ -543,12 +413,12 @@ the full list, run a command with `--help`, for example
 Keep the files you draw from in `input/`: the exports from LinkedIn and the JSON
 files saved from GitHub. Git ignores that directory, so they cannot be committed
 by accident. The commands take a path, so `year-wrap github-profile
-input/github-2026.json` works as it stands.
+input/github-profile-2026.json` works as it stands.
 
 ### Output files
 
 The files go to `output/`, or to a directory you name after the input file:
-`year-wrap github-profile github-2026.json cards`. They are named
+`year-wrap github-profile github-profile-2026.json cards`. They are named
 `<source>-<year>-<theme>.gif`, with `.json` for the summary. The year is the one
 the period ends in. The names never include yours. Existing files are not
 overwritten without `--force`.
@@ -646,8 +516,8 @@ A test fails if the declared list differs from this one.
 **Turn the network off yourself.** Then the result does not depend on this
 project's tests at all:
 
-- Linux: `unshare -r -n year-wrap github-profile github-2026.json`
-- macOS: `sandbox-exec -n no-network year-wrap github-profile github-2026.json`
+- Linux: `unshare -r -n year-wrap github-profile github-profile-2026.json`
+- macOS: `sandbox-exec -n no-network year-wrap github-profile github-profile-2026.json`
 - Any system: disconnect from the network, or run in a container started with
   `--network none`
 

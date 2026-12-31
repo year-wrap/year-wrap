@@ -153,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
             guard.install()
         if arguments.command == "schema":
             return _schema(arguments)
+        if arguments.command == "github-script":
+            return _github_script()
         if arguments.command == "github-profile":
             return _github(arguments, downloaded)
         if arguments.command == "linkedin-page":
@@ -183,8 +185,9 @@ def main(argv: list[str] | None = None) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Make a year-in-review card from your own LinkedIn creator analytics "
-            "export. Runs offline and keeps nothing."
+            "Make a year-in-review card from your own LinkedIn or GitHub data: a "
+            "profile or a page on LinkedIn, a profile or a repository on GitHub. "
+            "Runs offline and keeps nothing."
         ),
         prog="year-wrap",
     )
@@ -594,6 +597,18 @@ def _parser() -> argparse.ArgumentParser:
     )
     page.epilog = "Blocks: " + ", ".join(PAGE_BLOCKS) + ". Locales: " + ", ".join(LOCALES) + "."
 
+    commands.add_parser(
+        "github-script",
+        description=(
+            "Print the shell script that saves the GitHub data for a card, using the "
+            "GitHub CLI. year-wrap itself makes no request: pipe the script to sh, as in "
+            "'year-wrap github-script | sh -s -- profile 2026' or "
+            "'year-wrap github-script | sh -s -- repository OWNER/NAME 2026', or save it "
+            "and read it first."
+        ),
+        help="print the script that saves the GitHub data for a card",
+    )
+
     schema = commands.add_parser(
         "schema",
         description=(
@@ -677,6 +692,17 @@ def _download_photo(arguments: argparse.Namespace) -> bytes | None:
     data = fetch.download(photo)
     print("fetched: photo, from the URL given (the only network request of this run)")
     return data
+
+
+def _github_script() -> int:
+    from importlib import resources
+
+    script = resources.files("year_wrap").joinpath("github", "github-data.sh").read_bytes()
+    # As bytes: a shell does not read the line endings Windows would write.
+    sys.stdout.flush()
+    sys.stdout.buffer.write(script)
+    sys.stdout.buffer.flush()
+    return EXIT_OK
 
 
 def _schema(arguments: argparse.Namespace) -> int:

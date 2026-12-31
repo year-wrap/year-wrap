@@ -1,4 +1,4 @@
-"""Fail unless every built wheel carries the bundled font and the licenses.
+"""Fail unless every built wheel carries the bundled font, script and licenses.
 
 python tests/check_wheel.py dist
 """
@@ -10,6 +10,7 @@ from pathlib import Path
 REQUIRED = (
     "year_wrap/fonts/Inter.ttf",
     "year_wrap/fonts/OFL.txt",
+    "year_wrap/github/github-data.sh",
     "year_wrap/icons-LICENSE.txt",
 )
 

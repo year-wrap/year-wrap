@@ -42,14 +42,14 @@ up over the year, then the details.
 
 ## Make your card
 
-1. Get your data yourself: one `gh` command for GitHub, or the "Export" button
+1. Get your data yourself: one script for GitHub, or the "Export" button
    of your LinkedIn analytics.
 2. Install year-wrap. It needs Python 3.15.
 3. Run one command on the file. The GIF is written to `output/`.
 
 ```sh
 pip install year-wrap
-year-wrap github-profile github-2026.json --theme dark
+year-wrap github-profile github-profile-2026.json --theme dark
 ```
 
 The [README][readme] has the exact steps for each source, every option, and an

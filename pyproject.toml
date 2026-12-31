@@ -51,9 +51,12 @@ dev = [
 # The source archive holds what the package is built from: not the site, the
 # skill, the settings of the repository, or the tests, which check all of those.
 [tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
 only-include = ["LICENSE", "README.md", "pyproject.toml", "src"]
 
+# Metadata 2.4 is the newest version that upload tools check.
 [tool.hatch.build.targets.wheel]
+core-metadata-version = "2.4"
 packages = ["src/year_wrap"]
 
 [tool.mypy]

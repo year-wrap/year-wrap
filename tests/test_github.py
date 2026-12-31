@@ -400,12 +400,26 @@ def test_file_with_commits_only_is_warned_about(save: Save) -> None:
     assert present.build(contributions, hidden).warnings == ()
 
 
-def test_query_in_the_readme_asks_for_every_list() -> None:
-    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+def test_query_in_the_script_asks_for_every_list() -> None:
+    root = Path(__file__).parent.parent
+    script = (root / "src" / "year_wrap" / "github" / "github-data.sh").read_text(encoding="utf-8")
     for listing in reader._BY_REPOSITORY:
-        assert f"{listing}(maxRepositories: 100)" in readme
-    assert "      totalRepositoryContributions\n" in readme
-    assert "-f merged='author:@me is:pr is:merged merged:" in readme
+        assert f"{listing}(maxRepositories: 100)" in script
+    assert "      totalRepositoryContributions\n" in script
+    assert '-f merged="author:@me is:pr is:merged merged:' in script
+    assert "year-wrap github-script | sh -s -- profile 2026" in (root / "README.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_script_command_prints_the_bundled_script(
+    capfdbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    root = Path(__file__).parent.parent
+    script = (root / "src" / "year_wrap" / "github" / "github-data.sh").read_bytes()
+    assert cli.main(["github-script"]) == 0
+    assert capfdbinary.readouterr().out == script
+    assert b"\r" not in script
 
 
 def test_no_public_repository_is_reported(save: Save) -> None:
