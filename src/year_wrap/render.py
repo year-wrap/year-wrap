@@ -1207,10 +1207,11 @@ class Card:
             return sum(font.getlength(text) for text, font, _ in parts)
 
         # The figures stand in columns, with room for the widest final value of
-        # a column and for its widest unit, so that the units of a column start
-        # in line, each value ending at its unit. A value that is wider while it
-        # counts up is not allowed for: the room would stay empty on the
-        # finished card and push the separator off the middle.
+        # a column and for its widest unit. In the first column each value ends
+        # at its unit, and the units start in line. In a later one each value
+        # starts in line, after the dot, and its unit follows it. A value that
+        # is wider while it counts up is not allowed for: the room would stay
+        # empty on the finished card and push the separator off the middle.
         def columns(size: int) -> list[tuple[float, float]]:
             count = max(len(row.figures) for row in rows)
             values, units = [0.0] * count, [0.0] * count
@@ -1235,6 +1236,11 @@ class Card:
         taken = span(widths, size)
         # A lead too long for the room the figures leave is cut short.
         leads = [fit(row.lead, lead_font, room - taken - 24) for row in rows]
+        between = _font(size).getlength(gap)
+        # How wide each value of a row is on the finished card.
+        final = [
+            [width([value]) for value, _ in figures(index, 1.0, size)] for index in range(len(rows))
+        ]
 
         def paint(draw: ImageDraw.ImageDraw, top: int, moment: float) -> None:
             _heading(draw, _MARGIN, top, ranking.icon, ranking.title, theme)
@@ -1261,23 +1267,27 @@ class Card:
                     font=lead_font,
                 )
                 left = WIDTH - _MARGIN - taken
-                plain = _font(size)
                 for column, (value, unit) in enumerate(figures(index, moment, size)):
                     if column:
-                        # A dot in the very middle of the gap: the glyph of the
-                        # font does not sit in the middle of its own width.
+                        # A dot in the very middle of the gap, drawn by the
+                        # tool: the glyph of the font does not sit in the
+                        # middle of its own width.
                         radius = max(2, size // 9)
                         _disc(
                             draw,
-                            round(left - plain.getlength(gap) / 2) - radius,
+                            round(left - between / 2) - radius,
                             round(baseline - size * 0.36) - radius,
                             radius,
                             theme.muted,
                         )
-                    left += widths[column][0]
-                    _run(draw, left, baseline, [value])
-                    _run(draw, left + width([unit]), baseline, [unit])
-                    left += widths[column][1] + plain.getlength(gap)
+                        # After a dot the value starts where its column does,
+                        # so the dot is as far from it as from the unit before.
+                        end = left + final[index][column]
+                    else:
+                        end = left + widths[column][0]
+                    _run(draw, end, baseline, [value])
+                    _run(draw, end + width([unit]), baseline, [unit])
+                    left += sum(widths[column]) + between
 
         return _Block(height=34 + len(rows) * row_height - 13, paint=paint, rows=len(rows))
 

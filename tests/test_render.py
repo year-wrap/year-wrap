@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import Build, make_photo
@@ -787,3 +788,56 @@ def test_shapes_have_smooth_corners() -> None:
     assert image.getbbox() == (10, 10, 70, 50)
     # The same from every side.
     assert image.tobytes() == ImageOps.mirror(image).tobytes() == ImageOps.flip(image).tobytes()
+
+
+def test_top_posts_separators_are_centered_and_in_one_line(
+    standard: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    texts: list[tuple[float, float, str, float]] = []
+    discs: list[tuple[int, int, int]] = []
+    draw_text, draw_disc = paint.text, paint.disc
+
+    def text(
+        draw: ImageDraw.ImageDraw, position: tuple[float, float], text: str, **style: Any
+    ) -> None:
+        if style.get("anchor") == "ls":
+            texts.append((position[1], position[0], text, style["font"].getlength(text)))
+        draw_text(draw, position, text, **style)
+
+    def disc(draw: ImageDraw.ImageDraw, left: int, top: int, radius: int, fill: Any) -> None:
+        discs.append((top + radius, left + radius, radius))
+        draw_disc(draw, left, top, radius, fill)
+
+    monkeypatch.setattr(render, "_text", text)
+    monkeypatch.setattr(render, "_disc", disc)
+    card = make(report_for(standard), STATS)
+
+    def dots(moment: float) -> list[tuple[int, float, float]]:
+        """Each dot of the top posts: where it is, and the texts on either side."""
+        texts.clear()
+        discs.clear()
+        card.frame(moment)
+        found = []
+        for baseline in sorted({line for line, _, text, _ in texts if text == " engagements"}):
+            row = sorted(entry[1:] for entry in texts if entry[0] == baseline)
+            units = [index for index, (_, text, _) in enumerate(row) if text == " impressions"]
+            assert len(units) == 1
+            before, value = row[units[0]], row[units[0] + 1]
+            (center,) = [x for y, x, _ in discs if 0 < baseline - y < 24]
+            found.append((center, before[0] + before[2], value[0]))
+        return found
+
+    final = dots(1.0)
+    assert len(final) == aggregate.MAX_POSTS
+    for center, before, after in final:
+        assert abs(center - (before + after) / 2) <= 0.5
+    # The dots stand in one line down the rows, and so do the texts beside them.
+    assert len({center for center, _, _ in final}) == 1
+    assert len({round(before, 3) for _, before, _ in final}) == 1
+    assert len({round(after, 3) for _, _, after in final}) == 1
+    # The values differ in width, which is what could push a dot off the middle.
+    widths = {width for _, _, text, width in texts if text.strip().isdigit()}
+    assert len(widths) > 1
+    # A dot stays where it is while the figures count up.
+    for moment in (0.0, 0.4, 0.8):
+        assert [center for center, _, _ in dots(moment)] == [center for center, _, _ in final]
