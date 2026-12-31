@@ -52,24 +52,31 @@ query($from: DateTime!, $to: DateTime!, $merged: String!) {
       }
       restrictedContributionsCount
       commitContributionsByRepository(maxRepositories: 100) {
-        repository { nameWithOwner isPrivate primaryLanguage { name } }
+        repository { ...described }
         contributions { totalCount }
       }
       issueContributionsByRepository(maxRepositories: 100) {
-        repository { nameWithOwner isPrivate primaryLanguage { name } }
+        repository { ...described }
         contributions { totalCount }
       }
       pullRequestContributionsByRepository(maxRepositories: 100) {
-        repository { nameWithOwner isPrivate primaryLanguage { name } }
+        repository { ...described }
         contributions { totalCount }
       }
       pullRequestReviewContributionsByRepository(maxRepositories: 100) {
-        repository { nameWithOwner isPrivate primaryLanguage { name } }
+        repository { ...described }
         contributions { totalCount }
       }
     }
   }
   pullRequestsMerged: search(query: $merged, type: ISSUE) { issueCount }
+}
+fragment described on Repository {
+  nameWithOwner
+  isPrivate
+  languages(first: 3, orderBy: {field: SIZE, direction: DESC}) {
+    edges { size node { name } }
+  }
 }'
 }
 

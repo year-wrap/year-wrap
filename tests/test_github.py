@@ -183,7 +183,10 @@ def test_figures() -> None:
     assert by_label["active days"] == sum(1 for count in counts if count)
     assert by_label["best day"] == max(counts)
     assert by_label["repositories"] == 8
-    assert by_label["repos created"] == contributions.repositories_created == 6
+    # Repositories created are in the summary only: next to those contributed to
+    # they read as a part of them, which they are not.
+    assert "new repositories" not in by_label
+    assert review.summary["totals"]["repositories_created"] == 6  # type: ignore[index]
     assert review.totals[2].value == contributions.pull_requests_merged == int(sum(counts) * 0.09)
     # The longest streak, worked out the slow way.
     runs = "".join("x" if count else " " for count in counts).split()
@@ -261,7 +264,7 @@ def test_every_kind_of_contribution_counts_for_a_repository(save: Save) -> None:
     assert [(row.lead, row.figures) for row in review.ranking.rows] == [
         ("a/mixed", ((14, " contributions"),)),
         ("a/commits", ((10, " contributions"),)),
-        ("a/reviews", ((1, " contributions"),)),
+        ("a/reviews", ((1, " contribution"),)),
     ]
     assert [tile.value for tile in review.tiles if tile.label == "repositories"] == [4]
     assert review.warnings == ()
@@ -270,25 +273,25 @@ def test_every_kind_of_contribution_counts_for_a_repository(save: Save) -> None:
 def test_file_without_the_newer_counts_skips_their_blocks(save: Save) -> None:
     document: dict[str, Any] = github_document(days=40)
     del document["data"]["pullRequestsMerged"]
-    del collection(document)["totalRepositoryContributions"]
     contributions = reader.read(save(document))
     review = present.build(contributions, Options())
-    assert [block for block, _ in review.skipped] == [
-        "pull-requests-merged",
-        "repositories-created",
-    ]
+    assert [block for block, _ in review.skipped] == ["pull-requests-merged"]
     assert "PRs merged" not in [tile.label for tile in review.totals]
-    assert "repos created" not in [tile.label for tile in review.tiles]
 
 
 def test_a_count_of_zero_is_shown(save: Save) -> None:
     document: dict[str, Any] = github_document(days=40)
     document["data"]["pullRequestsMerged"]["issueCount"] = 0
-    collection(document)["totalRepositoryContributions"] = 0
     review = present.build(reader.read(save(document)), Options())
     assert ("PRs merged", 0) in [(tile.label, tile.value) for tile in review.totals]
-    assert ("repos created", 0) in [(tile.label, tile.value) for tile in review.tiles]
     assert review.skipped == ()
+
+
+def test_a_count_of_one_takes_the_singular(save: Save) -> None:
+    document: dict[str, Any] = github_document(days=40)
+    document["data"]["pullRequestsMerged"]["issueCount"] = 1
+    review = present.build(reader.read(save(document)), Options())
+    assert ("PR merged", 1) in [(tile.label, tile.value) for tile in review.totals]
 
 
 def test_private_contributions_are_a_number_only(save: Save) -> None:
@@ -369,11 +372,38 @@ def test_languages_are_weighted_by_contributions(save: Save) -> None:
     assert_edges_clear(Card(review, GROWTH).frame())
 
 
+def test_a_repository_counts_for_its_first_three_languages(save: Save) -> None:
+    def entry(name: str, count: int, private: bool, **sizes: int) -> dict[str, object]:
+        edges = [{"node": {"name": language}, "size": size} for language, size in sizes.items()]
+        return {
+            "contributions": {"totalCount": count},
+            "repository": {
+                "isPrivate": private,
+                "languages": {"edges": edges},
+                "nameWithOwner": name,
+            },
+        }
+
+    document: dict[str, Any] = github_document(days=40, repositories=0)
+    collection(document)["commitContributionsByRepository"] = [
+        # Shared by bytes of code: 300 for Python, 100 for Go.
+        entry("a/one", 400, False, Python=750, Go=250),
+        # A private repository counts too. The fourth language is left out,
+        # so 600 is shared among three: 300, 200 and 100.
+        entry("a/two", 600, True, Shell=1, Go=30, Rust=20, C=10),
+        entry("a/three", 9_000, False),
+    ]
+    review = present.build(reader.read(save(document)), Options())
+    assert review.shares is not None
+    assert review.shares.rows == (("Go", 400), ("Python", 300), ("Rust", 200), ("C", 100))
+    assert "a/two" not in repr(review)
+
+
 def test_file_without_languages_skips_the_block(save: Save) -> None:
     document: dict[str, Any] = github_document(days=40)
     for listing in reader._BY_REPOSITORY:
         for entry in collection(document)[listing]:
-            del entry["repository"]["primaryLanguage"]
+            del entry["repository"]["languages"]
     review = present.build(reader.read(save(document)), Options())
     assert review.shares is None
     assert [block for block, _ in review.skipped] == ["languages"]

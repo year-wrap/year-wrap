@@ -153,6 +153,11 @@ def abbreviate(number: int, locale: Locale) -> str:
     raise AssertionError
 
 
+def counted(number: int, singular: str, plural: str) -> str:
+    """Pick the word that follows a count: the singular for one, else the plural."""
+    return singular if abs(number) == 1 else plural
+
+
 def format_date(day: date) -> str:
     """Format a date with the month as a word, so the order cannot be misread."""
     return f"{format_day_month(day)}, {day.year}"

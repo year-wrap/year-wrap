@@ -11,6 +11,7 @@ from year_wrap.text import (
     LOCALES,
     MONTHS,
     abbreviate,
+    counted,
     detect,
     format_count,
     format_date,
@@ -124,3 +125,11 @@ def test_negative_numbers_keep_their_sign() -> None:
     assert abbreviate(-3_456, EN) == "-3.5k"
     assert abbreviate(-12_345, EN) == "-12.3k"
     assert format_count(-1234567, LOCALES["uk"]) == "-1 234 567"
+
+
+@pytest.mark.parametrize(
+    ("number", "expected"),
+    [(-2, "repos"), (-1, "repo"), (0, "repos"), (1, "repo"), (2, "repos"), (1_000, "repos")],
+)
+def test_a_count_of_one_takes_the_singular(number: int, expected: str) -> None:
+    assert counted(number, "repo", "repos") == expected

@@ -7,7 +7,14 @@ from year_wrap import __version__
 from year_wrap.linkedin.page_reader import Content
 from year_wrap.periods import divide
 from year_wrap.review import Chart, Curve, Ranked, Ranking, Review, Tile
-from year_wrap.text import DEFAULT_LOCALE, LOCALES, WEEKDAYS, format_date, format_day_month
+from year_wrap.text import (
+    DEFAULT_LOCALE,
+    LOCALES,
+    WEEKDAYS,
+    counted,
+    format_date,
+    format_day_month,
+)
 
 BLOCKS = (
     "best-day",
@@ -67,14 +74,15 @@ def build(content: Content, options: Options) -> Review:
         blocks.add("photo")
 
     totals = []
-    for block, icon, label, value in (
-        ("reactions", "heart", "reactions", sum(day.reactions for day in days)),
-        ("comments", "message-circle", "comments", sum(day.comments for day in days)),
-        ("reposts", "repeat-2", "reposts", sum(day.reposts for day in days)),
-        ("clicks", "mouse-pointer-click", "clicks", sum(day.clicks for day in days)),
+    for block, icon, value in (
+        ("reactions", "heart", sum(day.reactions for day in days)),
+        ("comments", "message-circle", sum(day.comments for day in days)),
+        ("reposts", "repeat-2", sum(day.reposts for day in days)),
+        ("clicks", "mouse-pointer-click", sum(day.clicks for day in days)),
     ):
         blocks.add(block)
-        totals.append(Tile(icon, label, value))
+        # The name of each block is the plural of its figure.
+        totals.append(Tile(icon, counted(value, block.removesuffix("s"), block), value))
 
     per_engagement = tuple(sum(engagements[index] for index in positions) for _, positions in parts)
     overview = []
@@ -91,7 +99,13 @@ def build(content: Content, options: Options) -> Review:
         blocks.add("engagement-rate")
         tiles.append(Tile("trending-up", "engagement rate", rate, percent=True))
     blocks.add("daily-average")
-    tiles.append(Tile("calendar", "avg impressions / day", average))
+    tiles.append(
+        Tile(
+            "calendar",
+            counted(average, "avg impression / day", "avg impressions / day"),
+            average,
+        )
+    )
     blocks.add("best-day")
     label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
     tiles.append(Tile("trophy", label, impressions[best]))
@@ -99,7 +113,7 @@ def build(content: Content, options: Options) -> Review:
     posts = len(content.posts or ())
     if posts:
         blocks.add("posts")
-        tiles.append(Tile("file-text", "posts", posts))
+        tiles.append(Tile("file-text", counted(posts, "post", "posts"), posts))
     else:
         skipped.append(("posts", "no post in the export"))
 
@@ -128,8 +142,14 @@ def build(content: Content, options: Options) -> Review:
             rows=tuple(
                 Ranked(
                     figures=(
-                        (post.impressions, " impressions"),
-                        (post.engagements, " engagements"),
+                        (
+                            post.impressions,
+                            counted(post.impressions, " impression", " impressions"),
+                        ),
+                        (
+                            post.engagements,
+                            counted(post.engagements, " engagement", " engagements"),
+                        ),
                     ),
                     lead=format_date(post.created) if post.created else "\N{EM DASH}",
                 )
@@ -183,7 +203,7 @@ def build(content: Content, options: Options) -> Review:
         brand=BRAND,
         bucket_kind=kind,
         charts=tuple(charts),
-        counter=Tile("eye", "impressions", total),
+        counter=Tile("eye", counted(total, "impression", "impressions"), total),
         curve=Curve("eye", "IMPRESSIONS", tuple(itertools.accumulate(impressions))),
         curves=(),
         dates=dates,

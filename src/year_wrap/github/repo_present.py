@@ -8,7 +8,7 @@ from year_wrap import __version__
 from year_wrap.github.repo_reader import Project
 from year_wrap.periods import divide
 from year_wrap.review import Chart, Curve, Ranked, Ranking, Review, Shares, Tile
-from year_wrap.text import DEFAULT_LOCALE, LOCALES, WEEKDAYS, format_day_month
+from year_wrap.text import DEFAULT_LOCALE, LOCALES, WEEKDAYS, counted, format_day_month
 
 BLOCKS = (
     "active-days",
@@ -121,27 +121,37 @@ def build(project: Project, options: Options) -> Review:
         skipped.append(("previous-year", absent))
 
     totals = []
-    for block, icon, label, value, before in (
+    new_stars = sum(stars) if stars is not None else None
+    new_forks = sum(forks) if forks is not None else None
+    for block, icon, one, many, value, before in (
         (
             "pull-requests",
             "git-pull-request",
+            "PR merged",
             "PRs merged",
             project.pull_requests_merged,
             earlier[0],
         ),
-        ("issues", "circle-dot", "issues closed", project.issues_closed, earlier[1]),
-        ("releases", "tag", "releases", releases, None),
-        ("stars", "star", "new stars", sum(stars) if stars is not None else None, None),
-        ("forks", "git-fork", "new forks", sum(forks) if forks is not None else None, None),
+        (
+            "issues",
+            "circle-dot",
+            "issue closed",
+            "issues closed",
+            project.issues_closed,
+            earlier[1],
+        ),
+        ("releases", "tag", "release", "releases", releases, None),
+        ("stars", "star", "new star", "new stars", new_stars, None),
+        ("forks", "git-fork", "new fork", "new forks", new_forks, None),
     ):
         if value is None:
             skipped.append((block, absent))
         elif before is not None:
             blocks.add(block)
-            totals.append(Tile(icon, label, value, previous=before))
+            totals.append(Tile(icon, counted(value, one, many), value, previous=before))
         else:
             blocks.add(block)
-            totals.append(Tile(icon, label, value))
+            totals.append(Tile(icon, counted(value, one, many), value))
 
     languages = _languages(project)
     shares = None
@@ -176,11 +186,18 @@ def build(project: Project, options: Options) -> Review:
 
     tiles = []
     blocks.add("contributors")
-    tiles.append(Tile("users", "contributors", len(by_login), previous=contributors_before))
+    tiles.append(
+        Tile(
+            "users",
+            counted(len(by_login), "contributor", "contributors"),
+            len(by_login),
+            previous=contributors_before,
+        )
+    )
     blocks.add("active-days")
-    tiles.append(Tile("calendar-check", "active days", active))
+    tiles.append(Tile("calendar-check", counted(active, "active day", "active days"), active))
     blocks.add("lines")
-    tiles.append(Tile("code-xml", "lines added", added))
+    tiles.append(Tile("code-xml", counted(added, "line added", "lines added"), added))
     blocks.add("best-day")
     label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
     tiles.append(Tile("trophy", label, counts[best]))
@@ -211,7 +228,8 @@ def build(project: Project, options: Options) -> Review:
         ranking = Ranking(
             icon="users",
             rows=tuple(
-                Ranked(figures=((count, " commits"),), lead=login) for login, count in ranked
+                Ranked(figures=((count, counted(count, " commit", " commits")),), lead=login)
+                for login, count in ranked
             ),
             title="TOP CONTRIBUTORS",
         )
@@ -281,7 +299,7 @@ def build(project: Project, options: Options) -> Review:
         brand=BRAND,
         bucket_kind=kind,
         charts=tuple(charts),
-        counter=Tile("git-commit-horizontal", "commits", total),
+        counter=Tile("git-commit-horizontal", counted(total, "commit", "commits"), total),
         curve=Curve("git-commit-horizontal", "COMMITS", tuple(itertools.accumulate(counts))),
         curves=tuple(curves),
         dates=dates,

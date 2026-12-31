@@ -7,7 +7,7 @@ from year_wrap import __version__
 from year_wrap.github.reader import Contributions
 from year_wrap.periods import divide
 from year_wrap.review import Chart, Curve, Ranked, Ranking, Review, Shares, Tile
-from year_wrap.text import DEFAULT_LOCALE, LOCALES, WEEKDAYS, format_day_month
+from year_wrap.text import DEFAULT_LOCALE, LOCALES, WEEKDAYS, counted, format_day_month
 
 BLOCKS = (
     "active-days",
@@ -25,7 +25,6 @@ BLOCKS = (
     "pull-requests",
     "pull-requests-merged",
     "repositories",
-    "repositories-created",
     "reviews",
     "streak",
     "top-repositories",
@@ -35,6 +34,8 @@ BLOCKS = (
 BRAND = "GitHub"
 MAX_LANGUAGES = 5
 MAX_REPOSITORIES = 3
+# The parts a contribution is divided into, to share it among languages.
+_PARTS = 1_000_000
 SUMMARY_SCHEMA_VERSION = "1"
 
 
@@ -77,23 +78,30 @@ def build(contributions: Contributions, options: Options) -> Review:
         blocks.add("photo")
 
     totals = []
-    for block, icon, label, value in (
-        ("commits", "git-commit-horizontal", "commits", contributions.commits),
-        ("pull-requests", "git-pull-request", "pull requests", contributions.pull_requests),
+    for block, icon, one, many, value in (
+        ("commits", "git-commit-horizontal", "commit", "commits", contributions.commits),
+        (
+            "pull-requests",
+            "git-pull-request",
+            "pull request",
+            "pull requests",
+            contributions.pull_requests,
+        ),
         (
             "pull-requests-merged",
             "git-merge",
+            "PR merged",
             "PRs merged",
             contributions.pull_requests_merged,
         ),
-        ("issues", "circle-dot", "issues", contributions.issues),
-        ("reviews", "message-square-code", "reviews", contributions.reviews),
+        ("issues", "circle-dot", "issue", "issues", contributions.issues),
+        ("reviews", "message-square-code", "review", "reviews", contributions.reviews),
     ):
         if value is None:
             skipped.append((block, absent))
         else:
             blocks.add(block)
-            totals.append(Tile(icon, label, value))
+            totals.append(Tile(icon, counted(value, one, many), value))
 
     # Private contributions GitHub counts and tells nothing else of. They are
     # in none of the figures above. Only this number exists: no names.
@@ -110,16 +118,12 @@ def build(contributions: Contributions, options: Options) -> Review:
 
     tiles = []
     blocks.add("active-days")
-    tiles.append(Tile("calendar-check", "active days", active))
+    tiles.append(Tile("calendar-check", counted(active, "active day", "active days"), active))
     blocks.add("streak")
     tiles.append(Tile("flame", "day streak", longest))
     blocks.add("repositories")
-    tiles.append(Tile("book", "repositories", contributions.repositories_contributed))
-    if contributions.repositories_created is None:
-        skipped.append(("repositories-created", absent))
-    else:
-        blocks.add("repositories-created")
-        tiles.append(Tile("book-plus", "repos created", contributions.repositories_created))
+    contributed = contributions.repositories_contributed
+    tiles.append(Tile("book", counted(contributed, "repository", "repositories"), contributed))
     blocks.add("best-day")
     label = f"best day \N{MIDDLE DOT} {format_day_month(dates[best])}"
     tiles.append(Tile("trophy", label, counts[best]))
@@ -161,7 +165,15 @@ def build(contributions: Contributions, options: Options) -> Review:
         ranking = Ranking(
             icon="book",
             rows=tuple(
-                Ranked(figures=((repo.contributions, " contributions"),), lead=repo.name)
+                Ranked(
+                    figures=(
+                        (
+                            repo.contributions,
+                            counted(repo.contributions, " contribution", " contributions"),
+                        ),
+                    ),
+                    lead=repo.name,
+                )
                 for repo in public[:MAX_REPOSITORIES]
             ),
             title="TOP REPOSITORIES",
@@ -223,7 +235,7 @@ def build(contributions: Contributions, options: Options) -> Review:
         brand=BRAND,
         bucket_kind=kind,
         charts=tuple(charts),
-        counter=Tile("code-xml", "contributions", total),
+        counter=Tile("code-xml", counted(total, "contribution", "contributions"), total),
         curve=Curve("code-xml", "CONTRIBUTIONS", tuple(itertools.accumulate(counts))),
         curves=(),
         dates=dates,
@@ -250,16 +262,18 @@ def build(contributions: Contributions, options: Options) -> Review:
 def _languages(contributions: Contributions) -> tuple[tuple[str, int], ...]:
     """The top languages with their shares, in tenths of a percent.
 
-    Every contribution to a repository counts for the main language of that
-    repository. Private repositories count too: a language names none of them.
-    Repositories without a language are left out of the whole.
+    The contributions to a repository count for its first languages, each in
+    proportion to its bytes of code there. Private repositories count too: a
+    language names none of them. Repositories without a language are left out
+    of the whole.
     """
     counts: dict[str, int] = {}
     for repository in contributions.repositories:
-        if repository.language:
-            counts[repository.language] = (
-                counts.get(repository.language, 0) + repository.contributions
-            )
+        size = sum(part for _, part in repository.languages)
+        for language, part in repository.languages:
+            # Whole numbers only: a contribution is counted in millionths.
+            weight = repository.contributions * _PARTS * part // size
+            counts[language] = counts.get(language, 0) + weight
     total = sum(counts.values())
     ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
     shares = ((name, (count * 2000 + total) // (2 * total)) for name, count in ordered if count)

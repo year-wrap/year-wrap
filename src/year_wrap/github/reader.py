@@ -14,8 +14,12 @@ from pathlib import Path
 
 from year_wrap.errors import InputError
 
+# Bytes of code, which run higher than any count.
+MAX_BYTES = 10**12
 MAX_COUNT = 10**9
 MAX_FILE_BYTES = 20 * 1024 * 1024
+# The languages counted for a repository: those GitHub finds most of in it.
+MAX_LANGUAGES = 3
 MAX_TEXT_LENGTH = 400
 
 # The lists of contributions per repository, one for each kind.
@@ -38,8 +42,9 @@ class Repository:
 
     # Commits, issues, pull requests and reviews together.
     contributions: int
-    # The language GitHub finds most of in it, if the file says.
-    language: str | None
+    # The languages GitHub finds most of in it, with their bytes of code,
+    # largest first. A file saved with an older command has the first only.
+    languages: tuple[tuple[str, int], ...]
     name: str
     private: bool
 
@@ -154,7 +159,7 @@ def parse(document: object) -> Contributions:
 def _repositories(collection: object) -> tuple[Repository, ...]:
     """Add up the contributions of every kind for each repository."""
     counts: dict[str, int] = {}
-    languages: dict[str, str] = {}
+    languages: dict[str, tuple[tuple[str, int], ...]] = {}
     private: set[str] = set()
     for listing in _BY_REPOSITORY:
         listed = _field(collection, listing)
@@ -166,21 +171,40 @@ def _repositories(collection: object) -> tuple[Repository, ...]:
             name = name.strip()
             count = _count(_field(_field(entry, "contributions"), "totalCount"), "totalCount")
             counts[name] = counts.get(name, 0) + count
-            language = _text(_field(_field(repository, "primaryLanguage"), "name"))
-            if language:
-                languages[name] = language
+            found = _languages(repository)
+            if found:
+                languages[name] = found
             # A repository not marked as public in every list is private.
             if _field(repository, "isPrivate") is not False:
                 private.add(name)
     return tuple(
         Repository(
             contributions=count,
-            language=languages.get(name),
+            languages=languages.get(name, ()),
             name=name,
             private=name in private,
         )
         for name, count in counts.items()
     )
+
+
+def _languages(repository: object) -> tuple[tuple[str, int], ...]:
+    """The first languages of a repository by bytes of code, largest first."""
+    edges = _field(_field(repository, "languages"), "edges")
+    if not isinstance(edges, list):
+        # An older command asked for the main language alone.
+        primary = _text(_field(_field(repository, "primaryLanguage"), "name"))
+        return ((primary, 1),) if primary else ()
+    sizes: dict[str, int] = {}
+    for edge in edges:
+        language = _text(_field(_field(edge, "node"), "name"))
+        size = _field(edge, "size")
+        if isinstance(size, bool) or not isinstance(size, int) or not 0 <= size <= MAX_BYTES:
+            raise InputError("size: unreadable value")
+        if language and size:
+            sizes[language] = size
+    ordered = sorted(sizes.items(), key=lambda item: (-item[1], item[0]))
+    return tuple(ordered[:MAX_LANGUAGES])
 
 
 def _field(parent: object, name: str) -> object:

@@ -312,9 +312,16 @@ def github_document(
                         if index < private_repositories
                         else f"example-org/sample-repository-{index}"
                     ),
-                    "primaryLanguage": (
-                        {"name": LANGUAGES[index % len(LANGUAGES)]} if index != 4 else None
-                    ),
+                    "languages": {
+                        "edges": [
+                            {
+                                "node": {"name": LANGUAGES[(index + place) % len(LANGUAGES)]},
+                                "size": size * scale,
+                            }
+                            for place, size in enumerate((60_000, 30_000, 10_000))
+                            if index != 4
+                        ]
+                    },
                 },
             }
             for index in listed

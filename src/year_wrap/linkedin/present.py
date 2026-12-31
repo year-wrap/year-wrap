@@ -16,6 +16,7 @@ from year_wrap.review import (
 )
 from year_wrap.text import (
     WEEKDAYS,
+    counted,
     format_date,
     format_day_month,
     format_share,
@@ -46,11 +47,29 @@ def present(report: Report) -> Review:
 
     totals = []
     if "followers" in blocks and report.new_followers is not None:
-        totals.append(Tile("user-plus", "new followers", report.new_followers))
+        totals.append(
+            Tile(
+                "user-plus",
+                counted(report.new_followers, "new follower", "new followers"),
+                report.new_followers,
+            )
+        )
     if "engagements" in blocks:
-        totals.append(Tile("heart", "engagements", report.engagements))
+        totals.append(
+            Tile(
+                "heart",
+                counted(report.engagements, "engagement", "engagements"),
+                report.engagements,
+            )
+        )
     if "reached" in blocks and report.members_reached is not None:
-        totals.append(Tile("target", "members reached", report.members_reached))
+        totals.append(
+            Tile(
+                "target",
+                counted(report.members_reached, "member reached", "members reached"),
+                report.members_reached,
+            )
+        )
 
     tiles = []
     if "engagement-rate" in blocks and report.engagement_rate_tenths is not None:
@@ -59,7 +78,13 @@ def present(report: Report) -> Review:
         )
     if "daily-average" in blocks:
         # An average over every day of the period, and labeled as one.
-        tiles.append(Tile("calendar", "avg impressions / day", report.daily_average))
+        tiles.append(
+            Tile(
+                "calendar",
+                counted(report.daily_average, "avg impression / day", "avg impressions / day"),
+                report.daily_average,
+            )
+        )
     if "best-day" in blocks:
         day, impressions = report.best_day
         label = f"best day \N{MIDDLE DOT} {format_day_month(day)}"
@@ -91,9 +116,12 @@ def present(report: Report) -> Review:
     if "top-posts" in blocks:
         rows = []
         for post in report.posts:
-            figures = [(post.impressions or 0, " impressions")]
+            seen = post.impressions or 0
+            figures = [(seen, counted(seen, " impression", " impressions"))]
             if post.engagements is not None:
-                figures.append((post.engagements, " engagements"))
+                figures.append(
+                    (post.engagements, counted(post.engagements, " engagement", " engagements"))
+                )
             lead = format_date(post.published) if post.published else "\N{EM DASH}"
             rows.append(Ranked(figures=tuple(figures), lead=lead))
         ranking = Ranking(icon="star", rows=tuple(rows), title="TOP POSTS")
@@ -113,7 +141,13 @@ def present(report: Report) -> Review:
         brand=BRAND,
         bucket_kind=report.bucket_kind,
         charts=tuple(charts),
-        counter=Tile("eye", "impressions", report.impressions) if "impressions" in blocks else None,
+        counter=(
+            Tile(
+                "eye", counted(report.impressions, "impression", "impressions"), report.impressions
+            )
+            if "impressions" in blocks
+            else None
+        ),
         curve=(
             Curve(
                 "eye",
