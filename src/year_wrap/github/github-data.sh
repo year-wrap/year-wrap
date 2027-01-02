@@ -420,7 +420,7 @@ trap 'rm -f "$partial" "$page"' EXIT
 if [ "$kind" = profile ]; then
   file="github-profile-${year}.json"
   profile >"$partial"
-  photo=$(gh api user --jq .avatar_url)
+  photo=$(gh api user --jq .avatar_url) || photo=
 elif [ "$kind" = organization ]; then
   file="github-organization-${owner}-${year}.json"
   first="${year}-01-01"
@@ -480,8 +480,7 @@ elif [ "$kind" = organization ]; then
   while read -r name rest; do
     cat "${kept}/${name}.json" >>"$partial"
   done <"$listed"
-  rm -rf "$kept"
-  photo=$(gh api "orgs/${owner}" --jq .avatar_url)
+  photo=$(gh api "orgs/${owner}" --jq .avatar_url) || photo=
 else
   file="github-repository-${owner}-${name}-${year}.json"
   echo "fetching: commits of ${year}" >&2
@@ -496,11 +495,20 @@ else
   forks --paginate >>"$partial"
   echo "fetching: commits of ${before}" >&2
   commits_before >>"$partial"
-  photo=$(gh api "repos/${owner}/${name}" --jq .owner.avatar_url)
+  # The last day that was asked for, which GitHub does not write in its answers.
+  printf '{"data":{"fetched":{"until":"%s"}}}\n' "$last" >>"$partial"
+  photo=$(gh api "repos/${owner}/${name}" --jq .owner.avatar_url) || photo=
 fi
 
+# The picture is only a suggestion: the file is whole without it.
 rm -f "$page"
 mv "$partial" "$file"
 trap - EXIT
+# What was kept to go on from is dropped only once the file is in its place.
+[ -z "${kept:-}" ] || rm -rf "$kept"
 echo "wrote: ${file}"
-echo "next:  year-wrap github-${kind} ${file} --photo \"${photo}\""
+if [ -n "$photo" ]; then
+  echo "next:  year-wrap github-${kind} ${file} --photo \"${photo}\""
+else
+  echo "next:  year-wrap github-${kind} ${file}"
+fi

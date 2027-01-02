@@ -390,7 +390,8 @@ def _period(project: Project) -> tuple[date, ...]:
     taken from the commits: the period ends on the day of the last commit and
     starts on 1 January of that year, or on the day of the first commit when
     that is in an earlier year. Anything else of later days in the last year
-    extends it.
+    extends it, and so does the last day that was asked for, when the file
+    says it: a repository that went quiet in the autumn still had a whole year.
     """
     days = [commit.day for commit in project.commits]
     first, last = min(days), max(days)
@@ -404,6 +405,8 @@ def _period(project: Project) -> tuple[date, ...]:
     )
     later = [day for day in itertools.chain(*others) if day > last and day.year == last.year]
     last = max([last, *later])
+    if project.until and project.until.year == last.year:
+        last = max(last, project.until)
     if first.year == last.year:
         first = date(last.year, 1, 1)
     return tuple(first + timedelta(days=offset) for offset in range((last - first).days + 1))

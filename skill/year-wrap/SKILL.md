@@ -95,8 +95,8 @@ Never install anything else, and never upgrade the tool unless the user asks.
 | `--force` | Overwrite existing output files |
 | `--from YYYY-MM-DD`, `--to YYYY-MM-DD` | Draw part of the export |
 | `--locale CODE` | Number formats: `de`, `en`, `es`, `fr`, `pl`, `uk` (default: the system's) |
-| `--no-description` | GitHub cards only: draw no line under the name, not even the one in the file |
 | `--name TEXT` | Draw this name instead of the one in the export's file name |
+| `--no-description` | GitHub cards only: draw no line under the name, not even the one in the file |
 | `--photo PATH_OR_URL` | Draw the user's photo above the name, from a file or an `https` URL the user gives. Pass a URL only if the user typed it; never find one yourself |
 | `--summary` | Also write the totals as JSON, named like the animation |
 | `--theme NAME` | `dark` (default) or `light` |
@@ -116,10 +116,9 @@ script, and the GitHub CLI makes the requests. If they do not have it, show
 them that command and let them run it; do not run it yourself and do not read
 the file. It holds their contribution
 counts, private ones included. The options are `--color`, `--description`,
-`--force`, `--locale`, `--name`, `--photo`, `--summary` and `--theme`, with
-the same meaning as above. `--no-description` leaves out the line
-under the name, which otherwise comes from the file; the repository and the
-organization cards take it too.
+`--force`, `--locale`, `--name`, `--no-description`, `--photo`, `--summary`
+and `--theme`, with the same meaning as above. `--no-description` leaves out
+the line under the name, which otherwise is the bio in the file.
 
 ## GitHub repository
 
@@ -134,7 +133,7 @@ python scripts/run.py github-repository FILE [OUTPUT_DIR] [options]
 script. Show them that
 command and let them run it; do not run it yourself and do not read the file.
 The options are `--color`, `--contributors`, `--description`, `--force`,
-`--locale`, `--name`, `--photo`, `--summary` and `--theme`.
+`--locale`, `--name`, `--no-description`, `--photo`, `--summary` and `--theme`.
 `--contributors` names the five accounts with the most commits, which puts
 other people on the card: pass it only if the user asks for it.
 
@@ -156,8 +155,9 @@ directory. Repository names after the year limit it to those:
 `organization NAME YEAR FIRST SECOND`. Show them that command and let them run
 it; do not run it yourself and do not read the file.
 The options are `--color`, `--description`, `--force`, `--locale`, `--name`,
-`--photo`, `--summary` and `--theme`. The card lists the five repositories
-with the most contributions, and compares its figures with the year before.
+`--no-description`, `--photo`, `--summary` and `--theme`. The card lists the
+five repositories with the most contributions, and compares its figures with
+the year before.
 Only public repositories are on it: one that is not public is neither fetched
 nor counted, whatever the user's access. No person is named.
 

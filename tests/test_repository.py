@@ -14,7 +14,7 @@ from test_render import MAX_GIF_BYTES, assert_edges_clear
 
 from year_wrap import cli, encode
 from year_wrap.errors import InputError
-from year_wrap.github import repo_present, repo_reader
+from year_wrap.github import reader, repo_present, repo_reader
 from year_wrap.github.repo_present import Options
 from year_wrap.render import PAGES, Card, change
 
@@ -356,6 +356,36 @@ def test_contributions_are_those_of_people(save: Save) -> None:
     assert any("100 reviews" in warning for warning in built.warnings)
     # No account of a pull request, an issue or a review is kept.
     assert "helper" not in repr(built)
+
+
+def test_period_reaches_the_last_day_that_was_asked_for(save: Save) -> None:
+    quiet = documents(days=200)
+    short = repo_present.build(repo_reader.read(save(quiet)), Options())
+    assert short.period[1] < date(2026, 8, 1)
+    assert short.title == "GitHub 2026 In Review"
+    asked = {"data": {"fetched": {"until": "2026-12-31"}}}
+    project = repo_reader.read(save([*quiet, asked]))
+    assert project.until == date(2026, 12, 31)
+    whole = repo_present.build(project, Options())
+    assert whole.period == (date(2026, 1, 1), date(2026, 12, 31))
+    assert whole.title == "GitHub 2026 Year In Review"
+    # Nothing is added to the figures: the days after the last commit are empty.
+    assert whole.counter is not None and short.counter is not None
+    assert whole.counter.value == short.counter.value
+    for page in PAGES:
+        assert_edges_clear(Card(whole, page).frame())
+    with pytest.raises(InputError, match="until: unreadable date"):
+        repo_reader.read(save([*quiet, {"data": {"fetched": {"until": "soon"}}}]))
+
+
+def test_a_file_above_the_limit_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "repository.json"
+    with open(path, "wb") as stream:
+        stream.truncate(repo_reader.MAX_FILE_BYTES + 1)
+    with pytest.raises(InputError, match="200 MB"):
+        repo_reader.read(path)
+    # A large repository has more to say than one person.
+    assert repo_reader.MAX_FILE_BYTES > reader.MAX_FILE_BYTES
 
 
 def test_not_json_is_refused(tmp_path: Path) -> None:

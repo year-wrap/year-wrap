@@ -409,3 +409,24 @@ def test_no_description_leaves_the_line_out(tmp_path: Path) -> None:
     )
     assert "description" not in summary["blocks"]
     assert cli.main([*arguments, "--no-description", "--description", "A line"]) == cli.EXIT_USAGE
+
+
+def test_script_keeps_what_it_fetched_until_the_file_is_written() -> None:
+    script = SCRIPT.read_text(encoding="utf-8")
+    written = script.index('mv "$partial" "$file"')
+    # What a stopped run goes on from is dropped only after that.
+    assert script.count('rm -rf "$kept"') == 1
+    assert script.index('rm -rf "$kept"') > written
+    # A picture that cannot be asked for does not stop the run.
+    asked = [line for line in script.splitlines() if line.lstrip().startswith("photo=$(")]
+    assert len(asked) == 3
+    assert all(line.endswith("|| photo=") for line in asked)
+
+
+def test_period_reaches_the_last_day_that_was_asked_for() -> None:
+    organization = org_reader.parse(list(documents(days=200, private=None, repositories=2)))
+    assert organization.until == date(2026, 12, 31)
+    review = org_present.build(organization, Options())
+    assert review.period[1] == date(2026, 12, 31)
+    older = org_present.build(dataclasses.replace(organization, until=None), Options())
+    assert older.period[1] < date(2026, 8, 1)

@@ -272,4 +272,5 @@ def _whole(organization: Organization) -> Project:
         reviews=joined(lambda project: project.reviews) or (),
         reviews_complete=all(project.reviews_complete for project in projects),
         stars=joined(lambda project: project.stars) or (),
+        until=organization.until,
     )

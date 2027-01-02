@@ -39,6 +39,8 @@ class Organization:
     # The day the lists of stars and forks reach back to, when the file says:
     # one saved before it did stops at the start of the year.
     since: date | None
+    # The last day that was asked for, when the file says.
+    until: date | None
 
 
 def read(path: Path) -> Organization:
@@ -65,6 +67,7 @@ def parse(documents: list[object]) -> Organization:
     login: str | None = None
     name: str | None = None
     since: date | None = None
+    until: date | None = None
     # The answers about each repository, by its name.
     answers: dict[str, list[object]] = {}
 
@@ -73,6 +76,8 @@ def parse(documents: list[object]) -> Organization:
         fetched = _field(root, "fetched")
         if isinstance(fetched, dict):
             since = repo_reader._moment(_field(fetched, "since"), "since")
+            if _field(fetched, "until") is not None:
+                until = repo_reader._moment(_field(fetched, "until"), "until")
             continue
         described = _field(root, "organization")
         if isinstance(described, dict):
@@ -106,5 +111,10 @@ def parse(documents: list[object]) -> Organization:
     if not any(project.commits for project in repositories):
         raise InputError("organization file: no commits in the period")
     return Organization(
-        description=description, login=login, name=name, repositories=repositories, since=since
+        description=description,
+        login=login,
+        name=name,
+        repositories=repositories,
+        since=since,
+        until=until,
     )

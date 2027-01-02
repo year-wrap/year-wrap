@@ -12,9 +12,11 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from year_wrap.errors import InputError
-from year_wrap.github.reader import MAX_FILE_BYTES, MAX_TEXT_LENGTH, _count, _field, _text
+from year_wrap.github.reader import MAX_TEXT_LENGTH, _count, _field, _text
 
 MAX_BYTES = 10**15
+# Every pull request, star and fork of a repository is in its file.
+MAX_FILE_BYTES = 200 * 1024 * 1024
 MAX_PAGES = 100_000
 # GitHub lists at most this many releases in one answer.
 RELEASES_PER_ANSWER = 100
@@ -88,6 +90,9 @@ class Project:
     reviews_complete: bool
     # The day of each star, or None when the file has no stars.
     stars: tuple[date, ...] | None
+    # The last day that was asked for, when the file says: one saved before it
+    # did ends on the day of the last thing that happened.
+    until: date | None
 
 
 def read(path: Path) -> Project:
@@ -97,7 +102,7 @@ def read(path: Path) -> Project:
     except OSError:
         raise InputError("repository file not found or not readable") from None
     if size > MAX_FILE_BYTES:
-        raise InputError("repository file is larger than the 20 MB limit")
+        raise InputError("repository file is larger than the 200 MB limit")
     try:
         with open(path, "rb") as stream:
             text = stream.read().decode("utf-8-sig")
@@ -154,6 +159,7 @@ def parse(documents: list[object], *, within: bool = False) -> Project:
     reviews: list[date] = []
     reviews_complete = True
     stars: list[date] | None = None
+    until: date | None = None
     seen_history = False
 
     for document in documents:
@@ -166,6 +172,12 @@ def parse(documents: list[object], *, within: bool = False) -> Project:
         if isinstance(nodes_before, list):
             commits_before = commits_before if commits_before is not None else []
             commits_before.extend(_commit(node) for node in nodes_before)
+
+        fetched = _field(root, "fetched")
+        if isinstance(fetched, dict):
+            if _field(fetched, "until") is not None:
+                until = _moment(_field(fetched, "until"), "until")
+            continue
 
         repository = _field(root, "repository")
         if not isinstance(repository, dict):
@@ -270,6 +282,7 @@ def parse(documents: list[object], *, within: bool = False) -> Project:
         reviews=tuple(reviews),
         reviews_complete=reviews_complete,
         stars=tuple(stars) if stars is not None else None,
+        until=until,
     )
 
 
